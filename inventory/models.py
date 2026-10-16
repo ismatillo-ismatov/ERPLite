@@ -7,6 +7,7 @@ from django.conf import settings
 class Branch(models.Model):
     name = models.CharField(max_length=255)
     address = models.CharField(max_length=255,blank=True)
+    legacy_id = models.IntegerField(null=True, blank=True, unique=True)
 
     def __str__(self):
         return self.name
@@ -15,6 +16,7 @@ class Branch(models.Model):
 class Category(models.Model):
     name = models.CharField(max_length=255)
     parent = models.ForeignKey('self',null=True,blank=True,related_name="children",on_delete=models.CASCADE)
+    legacy_id = models.IntegerField(null=True, blank=True, unique=True)
 
     def __str__(self):
         return self.name
@@ -23,6 +25,7 @@ class Category(models.Model):
 class UnitOfMeasure(models.Model):
     name = models.CharField(max_length=50)
     short_name = models.CharField(max_length=10)
+    legacy_id = models.IntegerField(null=True, blank=True, unique=True)
 
     def __str__(self):
         return self.short_name
@@ -32,6 +35,9 @@ class Product(models.Model):
     category = models.ForeignKey(Category,on_delete=models.PROTECT)
     base_unit = models.ForeignKey(UnitOfMeasure,on_delete=models.PROTECT,related_name="+")
     sku = models.CharField(max_length=50,unique=True,blank=True,null=True)
+    min_stock = models.DecimalField(max_digits=14,decimal_places=4,default=0)
+    is_active = models.BooleanField(default=True)
+    legacy_id = models.IntegerField(null=True,blank=True,unique=True)
 
     def __str__(self):
         return self.name

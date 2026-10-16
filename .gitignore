@@ -5,3 +5,7 @@ __pycache__/
 venv/
 db.sqlite3
 *.log
+data/
+*.csv
+.idea/
+.idea/
