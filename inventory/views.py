@@ -21,7 +21,8 @@ class ProductViewsSet(viewsets.ModelViewSet):
     queryset = Product.objects.all()
     serializer_class = ProductSerializer
     permission_classes = [IsAdmin | IsWarehouse]
-
+    filter_backends = [SearchFilter]
+    search_fields = ['name']
 
 
 class UnitOfMeasureViewsSet(viewsets.ModelViewSet):
