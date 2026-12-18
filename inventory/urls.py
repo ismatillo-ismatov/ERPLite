@@ -1,14 +1,29 @@
-from django.urls import path,include
+from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from .views import BranchViewsSet,CategoryViewsSet,ProductViewsSet,UnitOfMeasureViewsSet
+from .views import (
+    BranchViewSet,
+    CategoryViewSet,
+    InventoryCountViewSet,
+    ProductViewSet,
+    SerialNumberViewSet,
+    StockMovementViewSet,
+    StockViewSet,
+    UnitOfMeasureViewSet,
+    WarehouseViewSet,
+)
 
 router = DefaultRouter()
-router.register(r'inventory',BranchViewsSet)
-router.register(r'category',CategoryViewsSet)
-router.register(r'product',ProductViewsSet)
-router.register(r'product',UnitOfMeasureViewsSet)
+router.register(r'branches', BranchViewSet)
+router.register(r'warehouses', WarehouseViewSet)
+router.register(r'categories', CategoryViewSet)
+router.register(r'products', ProductViewSet)
+router.register(r'units', UnitOfMeasureViewSet)
+router.register(r'stocks', StockViewSet)
+router.register(r'serial-numbers', SerialNumberViewSet)
+router.register(r'movements', StockMovementViewSet)
+router.register(r'inventory/counts', InventoryCountViewSet, basename='inventory-count')
 
 urlpatterns = [
-    path('',include(router.urls))
+    path('', include(router.urls)),
 ]

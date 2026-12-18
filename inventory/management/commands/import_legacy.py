@@ -5,7 +5,7 @@ from pathlib import Path
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from inventory.models import Category, Branch, Product, UnitOfMeasure
+from inventory.models import Branch, Category, Product, UnitOfMeasure, Warehouse
 
 
 def read_csv(path):
@@ -15,6 +15,7 @@ def read_csv(path):
         f.seek(0)
         for row in csv.DictReader(f, delimiter=delimiter):
             yield {(k or '').strip().upper(): v for k, v in row.items()}
+
 
 def to_bool(value):
     return str(value).strip().lower() in ('true', '1', 't', 'yes')
@@ -30,6 +31,7 @@ def to_decimal(value):
 def to_int(value):
     value = str(value).strip()
     return int(value) if value else None
+
 
 CYR_TO_LAT = {
     'а': 'a', 'б': 'b', 'в': 'v', 'г': 'g', 'д': 'd', 'е': 'e', 'ё': 'yo',
@@ -57,6 +59,15 @@ def translit(text):
                 lat = lat.capitalize()
         result.append(lat)
     return ''.join(result)
+
+
+def infer_warehouse_type(name):
+    lowered = name.lower()
+    if 'servis' in lowered or 'brak' in lowered or 'qaytar' in lowered:
+        return Warehouse.WarehouseType.DEFECT
+    if "do'kon" in lowered or 'dokon' in lowered or 'vitrina' in lowered or 'showroom' in lowered:
+        return Warehouse.WarehouseType.SHOWROOM
+    return Warehouse.WarehouseType.MAIN
 
 
 class Command(BaseCommand):
@@ -87,11 +98,28 @@ class Command(BaseCommand):
             )
             categories[obj.legacy_id] = obj
 
+        default_branch, _ = Branch.objects.get_or_create(name='Asosiy filial')
+        warehouse_count = 0
         for row in read_csv(base / 'ombor.csv'):
-            Branch.objects.update_or_create(
-                legacy_id=int(row['ID']),
-                defaults={'name': row['NOMI'].strip()},
+            wh_name = translit(row['NOMI'].strip())
+            legacy_id = int(row['ID'])
+            existing_same_name = (
+                Warehouse.objects.filter(branch=default_branch, name__iexact=wh_name)
+                .exclude(legacy_id=legacy_id)
+                .first()
             )
+            if existing_same_name:
+                continue
+            Warehouse.objects.update_or_create(
+                legacy_id=legacy_id,
+                defaults={
+                    'branch': default_branch,
+                    'name': wh_name,
+                    'warehouse_type': infer_warehouse_type(wh_name),
+                    'is_active': True,
+                },
+            )
+            warehouse_count += 1
 
         fallback_cat, _ = Category.objects.get_or_create(name='Kategoriyasiz')
         fallback_unit, _ = UnitOfMeasure.objects.get_or_create(
@@ -119,5 +147,6 @@ class Command(BaseCommand):
             count += 1
 
         self.stdout.write(self.style.SUCCESS(
-            f"Mahsulot: {count} ta (kategoriyasiz: {no_cat}, birligi yo'q: {no_unit})"
+            f"Ombor: {warehouse_count} ta, Mahsulot: {count} ta "
+            f"(kategoriyasiz: {no_cat}, birligi yo'q: {no_unit})"
         ))

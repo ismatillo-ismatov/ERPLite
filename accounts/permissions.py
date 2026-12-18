@@ -1,24 +1,122 @@
-from zoneinfo import reset_tzpath
-
-from django.contrib.auth.base_user import AbstractBaseUser
 from rest_framework import permissions
 
-from accounts.models import User
+PERMISSION_CATALOG = [
+    # Ombor (inventory)
+    {
+        'code': 'inventory.view',
+        'group': 'inventory',
+        'group_label': 'Ombor',
+        'label': "Ombor, mahsulot va qoldiqlarni ko‘rish",
+    },
+    {
+        'code': 'inventory.manage',
+        'group': 'inventory',
+        'group_label': 'Ombor',
+        'label': "Mahsulot, ombor va kirim-chiqimlarni boshqarish",
+    },
+    {
+        'code': 'inventory.count',
+        'group': 'inventory',
+        'group_label': 'Ombor',
+        'label': "Sanoq ochish, boshlash va sanash",
+    },
+    {
+        'code': 'inventory.complete_count',
+        'group': 'inventory',
+        'group_label': 'Ombor',
+        'label': "Sanoqni yakunlash (tasdiqlash)",
+    },
+    # Shartnomalar (contracts)
+    {
+        'code': 'contracts.view',
+        'group': 'contracts',
+        'group_label': 'Shartnomalar',
+        'label': "Mijozlar va shartnomalarni ko‘rish",
+    },
+    {
+        'code': 'contracts.manage',
+        'group': 'contracts',
+        'group_label': 'Shartnomalar',
+        'label': "Shartnoma tuzish va tahrirlash",
+    },
+    # Xodimlar va Huquqlar (accounts)
+    {
+        'code': 'accounts.manage_users',
+        'group': 'accounts',
+        'group_label': 'Xodimlar va Huquqlar',
+        'label': "Xodimlarni boshqarish (qo‘shish, bloklash, parol tiklash)",
+    },
+    {
+        'code': 'accounts.manage_roles',
+        'group': 'accounts',
+        'group_label': 'Xodimlar va Huquqlar',
+        'label': "Lavozimlar va huquqlarni boshqarish",
+    },
+]
+
+ALL_PERMISSION_CODES = [item['code'] for item in PERMISSION_CATALOG]
+VALID_PERMISSION_CODES = frozenset(ALL_PERMISSION_CODES)
+ALL_PERMISSIONS = VALID_PERMISSION_CODES
+
+DEFAULT_ROLES = [
+    {
+        'name': 'Admin',
+        'description': 'Tizim administratori (barcha ruxsatlar va barcha filiallar)',
+        'permissions': list(ALL_PERMISSION_CODES),
+        'can_view_all_branches': True,
+        'is_admin': True,
+        'is_system': True,
+    },
+    {
+        'name': 'Omborchi',
+        'description': 'Ombor, mahsulot va sanoq operatsiyalari xodimi',
+        'permissions': ['inventory.view', 'inventory.manage', 'inventory.count'],
+        'can_view_all_branches': False,
+        'is_admin': False,
+        'is_system': False,
+    },
+    {
+        'name': 'Shartnomachi',
+        'description': 'Mijozlar va shartnomalar bilan ishlovchi xodim',
+        'permissions': ['inventory.view', 'contracts.view', 'contracts.manage'],
+        'can_view_all_branches': False,
+        'is_admin': False,
+        'is_system': False,
+    },
+]
 
 
-class IsAdmin(permissions.BasePermission):
-    def has_permission(self,request,view):
-        return request.user.is_authenticated and request.user.role == request.user.Role.ADMIN
+class HasERPPermission(permissions.BasePermission):
+    """
+    View'da belgilangan ruxsat kodini `request.user.has_erp_perm(...)` orqali tekshiradi.
+    Qo'llab-quvvatlanadigan atributlar:
+    - `action_permissions`: dict (masalan: {'complete': 'inventory.complete_count'})
+    - `required_permission`: str (barcha metodlar uchun yagona ruxsat)
+    - `read_permission`: str (GET/HEAD/OPTIONS uchun)
+    - `write_permission`: str (POST/PUT/PATCH/DELETE uchun)
+    """
 
+    def get_required_permission(self, request, view):
+        action_permissions = getattr(view, 'action_permissions', None)
+        action = getattr(view, 'action', None)
+        if action_permissions and action in action_permissions:
+            return action_permissions[action]
 
-class IsWarehouse(permissions.BasePermission):
+        required_permission = getattr(view, 'required_permission', None)
+        if required_permission:
+            return required_permission
+
+        if request.method in permissions.SAFE_METHODS:
+            return getattr(view, 'read_permission', None)
+        return getattr(view, 'write_permission', None)
+
     def has_permission(self, request, view):
-        return request.user.is_authenticated and request.user.role == request.user.Role.WAREHOUSE
+        user = getattr(request, 'user', None)
+        if not user or not user.is_authenticated:
+            return False
 
-class IsSales(permissions.BasePermission):
-    def has_permission(self, request, view):
-        return request.user.is_authenticated and request.user.role == request.user.Role.SALES
+        perm_code = self.get_required_permission(request, view)
+        if not perm_code:
+            return False
 
-class IsAccountant(permissions.BasePermission):
-    def has_permission(self, request, view):
-        return request.user.is_authenticated and request.user.role == request.user.Role.ACCOUNTANT
+        return user.has_erp_perm(perm_code)

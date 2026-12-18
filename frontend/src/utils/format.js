@@ -1,0 +1,126 @@
+/**
+ * Raqamlarni ortiqcha nollarsiz va minglik ajratkich bilan formatlash.
+ * Masalan: "1250000.0000" -> "1 250 000", "12.5000" -> "12.5"
+ */
+export function formatNumber(value) {
+  if (value === null || value === undefined || value === '') return '—';
+  const num = Number(value);
+  if (Number.isNaN(num)) return String(value);
+
+  const isNeg = num < 0;
+  const abs = Math.abs(num);
+  // Up to 4 decimals, stripping trailing zeros
+  const fixed = abs.toFixed(4).replace(/\.?0+$/, '');
+  const [intPart, decPart] = fixed.split('.');
+  const formattedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  const result = decPart ? `${formattedInt}.${decPart}` : formattedInt;
+  return isNeg && result !== '0' ? `-${result}` : result;
+}
+
+/**
+ * Pul qiymatlarini o'qishga qulay formatda ko'rsatish: "1 250 000 so'm"
+ */
+export function formatMoney(value) {
+  if (value === null || value === undefined || value === '') return '—';
+  const num = Number(value);
+  if (Number.isNaN(num)) return String(value);
+
+  const isNeg = num < 0;
+  const abs = Math.abs(num);
+  const fixed = abs.toFixed(2).replace(/\.?0+$/, '');
+  const [intPart, decPart] = fixed.split('.');
+  const formattedInt = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  const result = decPart ? `${formattedInt}.${decPart}` : formattedInt;
+  const signed = isNeg && result !== '0' ? `-${result}` : result;
+  return `${signed} so'm`;
+}
+
+/**
+ * ISO sana/vaqtni DD.MM.YYYY HH:mm formatiga o'tkazish.
+ */
+export function formatDateTime(value) {
+  if (!value) return '—';
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return String(value);
+
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()} ${pad(
+    d.getHours()
+  )}:${pad(d.getMinutes())}`;
+}
+
+const FIELD_LABELS = {
+  warehouse: 'Ombor',
+  product: 'Mahsulot',
+  product_id: 'Mahsulot',
+  category: 'Kategoriya',
+  unit: "O'lchov birligi",
+  base_unit: "Asosiy o'lchov birligi",
+  quantity: 'Miqdor',
+  actual_quantity: 'Sanalgan miqdor',
+  unit_cost: 'Tan narx',
+  movement_type: 'Harakat turi',
+  reason: 'Sabab',
+  serial_numbers: 'IMEI / Seriya raqamlari',
+  sku: 'SKU',
+  name: 'Nomi',
+  min_stock: 'Min. qoldiq',
+  status: 'Holat',
+  items: 'Mahsulotlar',
+  username: 'Foydalanuvchi nomi',
+  password: 'Parol',
+  new_password: 'Yangi parol',
+  first_name: 'Ism',
+  last_name: 'Familiya',
+  phone: 'Telefon',
+  role: 'Lavozim',
+  branch: 'Filial',
+  permissions: 'Ruxsatlar',
+  extra_permissions: "Qo'shimcha ruxsatlar",
+  revoked_permissions: 'Cheklangan ruxsatlar',
+  is_active: 'Holati',
+  detail: '',
+  non_field_errors: '',
+};
+
+/**
+ * DRF ValidationError va umumiy API xatoliklarini foydalanuvchiga tushunarli matnga aylantirish.
+ */
+export function parseApiError(error, fallback = "So'rovni bajarishda xatolik yuz berdi") {
+  if (!error) return fallback;
+  if (typeof error === 'string') return error;
+
+  const data = error?.response?.data;
+  if (!data) {
+    if (error?.message === 'Network Error') {
+      return "Server bilan aloqa o'rnatilmadi. Backend ishlayotganini tekshiring.";
+    }
+    return error?.message || fallback;
+  }
+
+  if (typeof data === 'string') {
+    return data.length > 300 ? fallback : data;
+  }
+
+  if (Array.isArray(data)) {
+    return data.map((item) => (typeof item === 'string' ? item : JSON.stringify(item))).join('; ');
+  }
+
+  if (typeof data === 'object') {
+    const messages = [];
+    for (const [key, val] of Object.entries(data)) {
+      const label = FIELD_LABELS[key] ?? key;
+      const flatten = (v) => {
+        if (Array.isArray(v)) return v.map(flatten).join(', ');
+        if (v && typeof v === 'object') return Object.values(v).map(flatten).join(', ');
+        return String(v);
+      };
+      const text = flatten(val);
+      if (!text) continue;
+      messages.push(label ? `${label}: ${text}` : text);
+    }
+    if (messages.length > 0) return messages.join(' | ');
+  }
+
+  return fallback;
+}
