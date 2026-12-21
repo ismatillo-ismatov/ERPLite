@@ -2,8 +2,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, Plus, X, Barcode } from 'lucide-react';
 import Modal from '../../../components/Modal';
 import { createMovement } from '../../../api/inventory';
+import { getAllMarkupCategories } from '../../../api/pricing';
 import { useToast } from '../../../context/ToastContext';
-import { formatNumber, parseApiError } from '../../../utils/format';
+import {
+  calculateMarkupPrice,
+  formatMoney,
+  formatNumber,
+  parseApiError,
+} from '../../../utils/format';
 
 const REASONS_BY_TYPE = {
   IN: [
@@ -40,6 +46,8 @@ export default function MovementModal({
   const [reason, setReason] = useState(DEFAULT_REASON_BY_TYPE.IN);
   const [quantity, setQuantity] = useState('');
   const [unitCost, setUnitCost] = useState('');
+  const [markupCategoryId, setMarkupCategoryId] = useState('');
+  const [markupCategories, setMarkupCategories] = useState([]);
   const [note, setNote] = useState('');
 
   // Serialized IMEI chips state
@@ -121,12 +129,41 @@ export default function MovementModal({
     setReason(DEFAULT_REASON_BY_TYPE.IN);
     setQuantity('');
     setUnitCost('');
+    setMarkupCategoryId('');
     setNote('');
     setImeiInput('');
     setSerialList([]);
     setImeiWarning('');
     setError('');
   }, [isOpen, warehouses]);
+
+  // Load active markup categories when modal opens
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    getAllMarkupCategories({ is_active: 'true' })
+      .then((list) => {
+        if (!cancelled) setMarkupCategories(list);
+      })
+      .catch(() => {
+        if (!cancelled) setMarkupCategories([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
+
+  const isPurchaseIn = movementType === 'IN' && reason === 'PURCHASE';
+
+  const selectedMarkupCategory = useMemo(
+    () => markupCategories.find((mc) => String(mc.id) === String(markupCategoryId)) || null,
+    [markupCategories, markupCategoryId]
+  );
+
+  const autoSellPricePreview = useMemo(() => {
+    if (!isPurchaseIn || !selectedMarkupCategory) return null;
+    return calculateMarkupPrice(unitCost, selectedMarkupCategory.percentage);
+  }, [isPurchaseIn, selectedMarkupCategory, unitCost]);
 
   // Auto-select base_unit when product changes (or clear when unselected)
   useEffect(() => {
@@ -148,6 +185,9 @@ export default function MovementModal({
   const handleMovementTypeChange = (nextType) => {
     setMovementType(nextType);
     setReason(DEFAULT_REASON_BY_TYPE[nextType]);
+    if (nextType !== 'IN') {
+      setMarkupCategoryId('');
+    }
     setError('');
   };
 
@@ -264,6 +304,10 @@ export default function MovementModal({
       payload.serial_numbers = finalSerials;
     }
 
+    if (isPurchaseIn && markupCategoryId) {
+      payload.markup_category_id = Number(markupCategoryId);
+    }
+
     setSubmitting(true);
     try {
       await createMovement(payload);
@@ -352,7 +396,13 @@ export default function MovementModal({
             <label className="mb-1 block text-xs font-medium text-slate-700">Sababi *</label>
             <select
               value={reason}
-              onChange={(e) => setReason(e.target.value)}
+              onChange={(e) => {
+                const nextReason = e.target.value;
+                setReason(nextReason);
+                if (nextReason !== 'PURCHASE') {
+                  setMarkupCategoryId('');
+                }
+              }}
               className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
             >
               {reasonOptions.map((r) => (
@@ -505,6 +555,33 @@ export default function MovementModal({
             />
           </div>
         </div>
+
+        {isPurchaseIn && (
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-700">
+              Ustama toifasi (%){' '}
+              <span className="font-normal text-slate-400">(ixtiyoriy)</span>
+            </label>
+            <select
+              value={markupCategoryId}
+              onChange={(e) => setMarkupCategoryId(e.target.value)}
+              className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
+            >
+              <option value="">Tanlanmagan (sotish narxi o&apos;zgarmaydi)</option>
+              {markupCategories.map((mc) => (
+                <option key={mc.id} value={mc.id}>
+                  {mc.name} (+{formatNumber(mc.percentage)}%)
+                </option>
+              ))}
+            </select>
+            {autoSellPricePreview !== null && (
+              <div className="mt-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-medium text-emerald-800">
+                Avtomatik sotish narxi (Naqd):{' '}
+                <span className="font-semibold">{formatMoney(autoSellPricePreview)}</span>
+              </div>
+            )}
+          </div>
+        )}
 
         <div>
           <label className="mb-1 block text-xs font-medium text-slate-700">Izoh</label>

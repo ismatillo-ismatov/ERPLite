@@ -42,6 +42,60 @@ def get_conversion_factor(product, unit):
         )
 
 
+def _apply_purchase_markup_price(
+    *, product, unit_cost, user, markup_category_id, price_type_id=None
+):
+    from pricing.models import MarkupCategory, PriceType, ProductPrice
+    from pricing.services import calculate_price_with_markup, set_product_price
+
+    mc_pk = getattr(markup_category_id, 'pk', markup_category_id)
+    markup_category = MarkupCategory.objects.filter(
+        pk=mc_pk,
+        is_active=True,
+    ).first()
+    if markup_category is None:
+        raise ValidationError(
+            {'markup_category_id': "Faol ustama toifasi topilmadi"}
+        )
+
+    if price_type_id is not None:
+        pt_pk = getattr(price_type_id, 'pk', price_type_id)
+        price_type = PriceType.objects.filter(pk=pt_pk, is_active=True).first()
+        if price_type is None:
+            raise ValidationError({'price_type_id': "Faol narx turi topilmadi"})
+    else:
+        price_type = PriceType.objects.filter(
+            is_default=True,
+            is_active=True,
+        ).first()
+        if price_type is None:
+            price_type = PriceType.objects.filter(is_active=True).order_by('id').first()
+        if price_type is None:
+            raise ValidationError({'price_type_id': "Faol narx turi mavjud emas"})
+
+    calculated_price = calculate_price_with_markup(unit_cost, markup_category.percentage)
+    existing_active = ProductPrice.objects.filter(
+        product=product,
+        price_type=price_type,
+        is_active=True,
+    ).first()
+    if existing_active is not None and existing_active.price == calculated_price:
+        return None
+
+    return set_product_price(
+        product=product,
+        price_type=price_type,
+        price=None,
+        markup_category=markup_category,
+        cost_override=unit_cost,
+        user=user,
+        note=(
+            f"Kirim orqali avto-narx "
+            f"({markup_category.name} +{markup_category.percentage}%)"
+        ),
+    )
+
+
 @transaction.atomic
 def create_movement(
     *,
@@ -58,6 +112,8 @@ def create_movement(
     reference_id=None,
     note='',
     serial_out_status=None,
+    markup_category_id=None,
+    price_type_id=None,
 ):
     quantity = _to_decimal(quantity, 'quantity')
     if quantity <= Decimal('0'):
@@ -142,7 +198,7 @@ def create_movement(
             stock.quantity -= base_quantity
             stock.save(update_fields=['quantity'])
 
-        return StockMovement.objects.create(
+        movement = StockMovement.objects.create(
             warehouse=warehouse,
             product=product,
             unit=unit,
@@ -156,6 +212,22 @@ def create_movement(
             created_by=user,
             note=note,
         )
+
+        if (
+            movement_type == StockMovement.MovementType.IN
+            and reason == StockMovement.Reason.PURCHASE
+            and unit_cost > Decimal('0')
+            and markup_category_id is not None
+        ):
+            _apply_purchase_markup_price(
+                product=product,
+                unit_cost=unit_cost,
+                user=user,
+                markup_category_id=markup_category_id,
+                price_type_id=price_type_id,
+            )
+
+        return movement
 
     # Serialized (IMEI / Serial Number) products
     if unit != product.base_unit:
@@ -283,6 +355,20 @@ def create_movement(
 
         stock.quantity += serial_count
         stock.save(update_fields=['quantity'])
+
+        if (
+            reason == StockMovement.Reason.PURCHASE
+            and unit_cost > Decimal('0')
+            and markup_category_id is not None
+        ):
+            _apply_purchase_markup_price(
+                product=product,
+                unit_cost=unit_cost,
+                user=user,
+                markup_category_id=markup_category_id,
+                price_type_id=price_type_id,
+            )
+
         return movements
 
     # OUT for serialized products

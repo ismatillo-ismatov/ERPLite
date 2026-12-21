@@ -49,6 +49,39 @@ export function formatDateTime(value) {
   )}:${pad(d.getMinutes())}`;
 }
 
+/**
+ * Tan narx va ustama foizi bo'yicha sotish narxini exact integer (BigInt) arifmetika bilan
+ * hisoblaydi va har doim 1 000 so'mgacha yuqoriga (ROUND_CEILING) yaxlitlaydi.
+ * Masalan: (1234500, 5) -> 1297000, (1000000, 10) -> 1100000.
+ */
+export function calculateMarkupPrice(costPrice, percentage) {
+  if (costPrice === null || costPrice === undefined || costPrice === '') return null;
+  if (percentage === null || percentage === undefined || percentage === '') return null;
+
+  const parseScaled = (val) => {
+    const str = String(val).trim();
+    if (!/^\d+(\.\d+)?$/.test(str)) return null;
+    const [intPart, decPart = ''] = str.split('.');
+    return {
+      intVal: BigInt(intPart + decPart),
+      scale: decPart.length,
+    };
+  };
+
+  const c = parseScaled(costPrice);
+  const p = parseScaled(percentage);
+  if (!c || !p || c.intVal <= 0n) return null;
+
+  const pow10 = (n) => 10n ** BigInt(n);
+  const pctFactor = 100n * pow10(p.scale) + p.intVal;
+  const numerator = c.intVal * pctFactor;
+  const denominator = 100n * pow10(c.scale + p.scale);
+  const divisor = denominator * 1000n;
+
+  const thousands = (numerator + divisor - 1n) / divisor;
+  return Number(thousands * 1000n);
+}
+
 const FIELD_LABELS = {
   warehouse: 'Ombor',
   product: 'Mahsulot',
@@ -79,6 +112,15 @@ const FIELD_LABELS = {
   extra_permissions: "Qo'shimcha ruxsatlar",
   revoked_permissions: 'Cheklangan ruxsatlar',
   is_active: 'Holati',
+  price: 'Narx',
+  price_type: 'Narx turi',
+  price_type_id: 'Narx turi',
+  markup_category: 'Ustama toifasi',
+  markup_category_id: 'Ustama toifasi',
+  percentage: 'Ustama foizi',
+  code: 'Kod',
+  description: 'Tavsif',
+  note: 'Izoh',
   detail: '',
   non_field_errors: '',
 };

@@ -39,6 +39,25 @@ PERMISSION_CATALOG = [
         'group_label': 'Shartnomalar',
         'label': "Shartnoma tuzish va tahrirlash",
     },
+    # Sotish narxlari (pricing)
+    {
+        'code': 'pricing.view',
+        'group': 'pricing',
+        'group_label': 'Sotish narxlari',
+        'label': "Sotish narxlari va narxlar tarixini ko‘rish",
+    },
+    {
+        'code': 'pricing.manage',
+        'group': 'pricing',
+        'group_label': 'Sotish narxlari',
+        'label': "Narx turlari va sotish narxlarini belgilash",
+    },
+    {
+        'code': 'pricing.allow_below_cost',
+        'group': 'pricing',
+        'group_label': 'Sotish narxlari',
+        'label': "Tan narxidan past narx belgilash (Admin ruxsati)",
+    },
     # Xodimlar va Huquqlar (accounts)
     {
         'code': 'accounts.manage_users',
@@ -70,7 +89,12 @@ DEFAULT_ROLES = [
     {
         'name': 'Omborchi',
         'description': 'Ombor, mahsulot va sanoq operatsiyalari xodimi',
-        'permissions': ['inventory.view', 'inventory.manage', 'inventory.count'],
+        'permissions': [
+            'inventory.view',
+            'inventory.manage',
+            'inventory.count',
+            'pricing.view',
+        ],
         'can_view_all_branches': False,
         'is_admin': False,
         'is_system': False,
@@ -78,7 +102,12 @@ DEFAULT_ROLES = [
     {
         'name': 'Shartnomachi',
         'description': 'Mijozlar va shartnomalar bilan ishlovchi xodim',
-        'permissions': ['inventory.view', 'contracts.view', 'contracts.manage'],
+        'permissions': [
+            'inventory.view',
+            'contracts.view',
+            'contracts.manage',
+            'pricing.view',
+        ],
         'can_view_all_branches': False,
         'is_admin': False,
         'is_system': False,
@@ -118,5 +147,8 @@ class HasERPPermission(permissions.BasePermission):
         perm_code = self.get_required_permission(request, view)
         if not perm_code:
             return False
+
+        if isinstance(perm_code, (list, tuple, set, frozenset)):
+            return any(user.has_erp_perm(code) for code in perm_code)
 
         return user.has_erp_perm(perm_code)

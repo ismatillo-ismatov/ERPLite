@@ -25,6 +25,13 @@ export const ACTIVE_MENU_ITEMS = [
   { label: 'Omborlar', path: '/inventory', icon: Package, exact: true },
   { label: 'Sanoq', path: '/inventory/counts', icon: ClipboardCheck, exact: false },
   {
+    label: 'Sotish narxlari',
+    path: '/pricing',
+    icon: Tag,
+    exact: true,
+    permission: 'pricing.view',
+  },
+  {
     label: 'Xodimlar',
     path: '/users',
     icon: UserCog,
@@ -47,7 +54,6 @@ export const UPCOMING_MENU_ITEMS = [
   { label: 'Naqd savdo', slug: 'pos', icon: ShoppingCart },
   { label: 'Kassa amaliyotlari', slug: 'cashbox', icon: Wallet },
   { label: 'Xarajat', slug: 'expenses', icon: Receipt },
-  { label: 'Sotish narxlari', slug: 'prices', icon: Tag },
   { label: 'Hisobotlar', slug: 'reports', icon: BarChart3 },
   { label: 'Sozlamalar', slug: 'settings', icon: Settings },
 ];
@@ -56,6 +62,7 @@ function getPageTitle(pathname) {
   if (pathname === '/inventory') return 'Omborlar';
   if (pathname === '/inventory/counts') return 'Sanoq (Inventarizatsiya)';
   if (pathname.startsWith('/inventory/counts/')) return 'Sanoq tafsilotlari';
+  if (pathname === '/pricing') return 'Sotish narxlari';
   if (pathname === '/users') return 'Xodimlar';
   if (pathname === '/roles') return 'Huquqlarni boshqarish';
   const upcoming = UPCOMING_MENU_ITEMS.find((item) => pathname === `/coming-soon/${item.slug}`);

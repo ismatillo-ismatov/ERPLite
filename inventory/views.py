@@ -233,6 +233,8 @@ class StockMovementViewSet(
             reference_type=data.get('reference_type', ''),
             reference_id=data.get('reference_id'),
             note=data.get('note', ''),
+            markup_category_id=data.get('markup_category_id'),
+            price_type_id=data.get('price_type_id'),
         )
 
         if isinstance(result, list):

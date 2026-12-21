@@ -171,6 +171,16 @@ class StockMovementSerializer(serializers.ModelSerializer):
         required=False,
         write_only=True,
     )
+    markup_category_id = serializers.IntegerField(
+        required=False,
+        allow_null=True,
+        write_only=True,
+    )
+    price_type_id = serializers.IntegerField(
+        required=False,
+        allow_null=True,
+        write_only=True,
+    )
     warehouse_name = serializers.CharField(source='warehouse.name', read_only=True)
     product_name = serializers.CharField(source='product.name', read_only=True)
     unit_short_name = serializers.CharField(source='unit.short_name', read_only=True)
@@ -199,6 +209,8 @@ class StockMovementSerializer(serializers.ModelSerializer):
             'serial_number',
             'serial_number_value',
             'serial_numbers',
+            'markup_category_id',
+            'price_type_id',
             'reference_type',
             'reference_id',
             'created_by',

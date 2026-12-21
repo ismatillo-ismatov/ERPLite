@@ -9,6 +9,7 @@ import InventoryCountList from './pages/inventory/InventoryCountList';
 import InventoryCountDetail from './pages/inventory/InventoryCountDetail';
 import RolesPage from './pages/accounts/RolesPage';
 import UsersPage from './pages/accounts/UsersPage';
+import PricingPage from './pages/pricing/PricingPage';
 
 function ProtectedRoute({ children }) {
   const { isAuthenticated } = useAuth();
@@ -58,6 +59,14 @@ export default function App() {
               <Route path="/inventory" element={<InventoryPage />} />
               <Route path="/inventory/counts" element={<InventoryCountList />} />
               <Route path="/inventory/counts/:id" element={<InventoryCountDetail />} />
+              <Route
+                path="/pricing"
+                element={
+                  <PermissionRoute permission="pricing.view">
+                    <PricingPage />
+                  </PermissionRoute>
+                }
+              />
               <Route
                 path="/users"
                 element={

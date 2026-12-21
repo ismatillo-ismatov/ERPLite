@@ -33,6 +33,7 @@ urlpatterns = [
     path('api/refresh/',TokenRefreshView.as_view(),name="token_obtain_pair"),
 
     path('api/accounts/', include('accounts.urls')),
+    path('api/pricing/', include('pricing.urls')),
     path('api/', include("inventory.urls")),
 
     path('api/schema/',SpectacularAPIView.as_view(),name='schema'),
