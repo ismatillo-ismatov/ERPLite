@@ -10,6 +10,8 @@ import InventoryCountDetail from './pages/inventory/InventoryCountDetail';
 import RolesPage from './pages/accounts/RolesPage';
 import UsersPage from './pages/accounts/UsersPage';
 import PricingPage from './pages/pricing/PricingPage';
+import CustomersPage from './pages/customers/CustomersPage';
+import SalesPage from './pages/sales/SalesPage';
 
 function ProtectedRoute({ children }) {
   const { isAuthenticated } = useAuth();
@@ -28,7 +30,10 @@ function PermissionRoute({ permission, children }) {
       </div>
     );
   }
-  if (!hasPermission(permission)) {
+  const allowed = Array.isArray(permission)
+    ? permission.some((code) => hasPermission(code))
+    : hasPermission(permission);
+  if (!allowed) {
     return (
       <div className="rounded-lg border border-red-200 bg-red-50 p-6 text-center">
         <h3 className="text-sm font-semibold text-red-800">Ruxsat yo&apos;q</h3>
@@ -64,6 +69,22 @@ export default function App() {
                 element={
                   <PermissionRoute permission="pricing.view">
                     <PricingPage />
+                  </PermissionRoute>
+                }
+              />
+              <Route
+                path="/customers"
+                element={
+                  <PermissionRoute permission="customers.view">
+                    <CustomersPage />
+                  </PermissionRoute>
+                }
+              />
+              <Route
+                path="/sales"
+                element={
+                  <PermissionRoute permission={['sales.view', 'sales.create']}>
+                    <SalesPage />
                   </PermissionRoute>
                 }
               />

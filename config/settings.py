@@ -50,6 +50,8 @@ INSTALLED_APPS = [
     'accounts',
     'inventory',
     'pricing',
+    'customers',
+    'sales',
 
 
 ]

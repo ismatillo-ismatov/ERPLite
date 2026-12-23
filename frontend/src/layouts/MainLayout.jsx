@@ -32,6 +32,20 @@ export const ACTIVE_MENU_ITEMS = [
     permission: 'pricing.view',
   },
   {
+    label: 'Mijozlar',
+    path: '/customers',
+    icon: Users,
+    exact: true,
+    permission: 'customers.view',
+  },
+  {
+    label: 'Naqd savdo',
+    path: '/sales',
+    icon: ShoppingCart,
+    exact: true,
+    permission: ['sales.view', 'sales.create'],
+  },
+  {
     label: 'Xodimlar',
     path: '/users',
     icon: UserCog,
@@ -49,9 +63,7 @@ export const ACTIVE_MENU_ITEMS = [
 
 export const UPCOMING_MENU_ITEMS = [
   { label: 'Dashboard', slug: 'dashboard', icon: LayoutDashboard },
-  { label: 'Mijozlar', slug: 'customers', icon: Users },
   { label: 'Shartnomalar', slug: 'contracts', icon: FileText },
-  { label: 'Naqd savdo', slug: 'pos', icon: ShoppingCart },
   { label: 'Kassa amaliyotlari', slug: 'cashbox', icon: Wallet },
   { label: 'Xarajat', slug: 'expenses', icon: Receipt },
   { label: 'Hisobotlar', slug: 'reports', icon: BarChart3 },
@@ -63,6 +75,8 @@ function getPageTitle(pathname) {
   if (pathname === '/inventory/counts') return 'Sanoq (Inventarizatsiya)';
   if (pathname.startsWith('/inventory/counts/')) return 'Sanoq tafsilotlari';
   if (pathname === '/pricing') return 'Sotish narxlari';
+  if (pathname === '/customers') return 'Mijozlar';
+  if (pathname === '/sales') return 'Naqd savdo';
   if (pathname === '/users') return 'Xodimlar';
   if (pathname === '/roles') return 'Huquqlarni boshqarish';
   const upcoming = UPCOMING_MENU_ITEMS.find((item) => pathname === `/coming-soon/${item.slug}`);
@@ -76,9 +90,13 @@ export default function MainLayout() {
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  const visibleActiveItems = ACTIVE_MENU_ITEMS.filter(
-    (item) => !item.permission || hasPermission(item.permission)
-  );
+  const visibleActiveItems = ACTIVE_MENU_ITEMS.filter((item) => {
+    if (!item.permission) return true;
+    if (Array.isArray(item.permission)) {
+      return item.permission.some((code) => hasPermission(code));
+    }
+    return hasPermission(item.permission);
+  });
 
   const handleLogout = () => {
     logout();

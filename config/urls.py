@@ -34,6 +34,8 @@ urlpatterns = [
 
     path('api/accounts/', include('accounts.urls')),
     path('api/pricing/', include('pricing.urls')),
+    path('api/customers/', include('customers.urls')),
+    path('api/sales/', include('sales.urls')),
     path('api/', include("inventory.urls")),
 
     path('api/schema/',SpectacularAPIView.as_view(),name='schema'),

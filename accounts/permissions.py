@@ -26,6 +26,50 @@ PERMISSION_CATALOG = [
         'group_label': 'Ombor',
         'label': "Sanoqni yakunlash (tasdiqlash)",
     },
+    # Mijozlar (customers)
+    {
+        'code': 'customers.view',
+        'group': 'customers',
+        'group_label': 'Mijozlar',
+        'label': "Mijozlarni ko‘rish",
+    },
+    {
+        'code': 'customers.manage',
+        'group': 'customers',
+        'group_label': 'Mijozlar',
+        'label': "Mijoz qo‘shish va tahrirlash",
+    },
+    {
+        'code': 'customers.blacklist',
+        'group': 'customers',
+        'group_label': 'Mijozlar',
+        'label': "Mijozni qora ro‘yxatga kiritish / chiqarish",
+    },
+    # Naqd savdo (sales)
+    {
+        'code': 'sales.view',
+        'group': 'sales',
+        'group_label': 'Naqd savdo',
+        'label': "Naqd savdolarni ko‘rish",
+    },
+    {
+        'code': 'sales.create',
+        'group': 'sales',
+        'group_label': 'Naqd savdo',
+        'label': "Naqd savdo qilish (kassa)",
+    },
+    {
+        'code': 'sales.approve_discount',
+        'group': 'sales',
+        'group_label': 'Naqd savdo',
+        'label': "Chegirmani tasdiqlash / rad etish (Admin)",
+    },
+    {
+        'code': 'sales.refund',
+        'group': 'sales',
+        'group_label': 'Naqd savdo',
+        'label': "Sotilgan tovarni qaytarish (Vozvrat)",
+    },
     # Shartnomalar (contracts)
     {
         'code': 'contracts.view',
@@ -104,6 +148,10 @@ DEFAULT_ROLES = [
         'description': 'Mijozlar va shartnomalar bilan ishlovchi xodim',
         'permissions': [
             'inventory.view',
+            'customers.view',
+            'customers.manage',
+            'sales.view',
+            'sales.create',
             'contracts.view',
             'contracts.manage',
             'pricing.view',
