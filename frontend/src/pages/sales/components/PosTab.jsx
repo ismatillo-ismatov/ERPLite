@@ -75,6 +75,7 @@ export default function PosTab({ warehouses, onSaleCreated }) {
 
   // Split payments
   const [payments, setPayments] = useState(() => [createPaymentRow('CASH', '')]);
+  const [isPaymentAutoSynced, setIsPaymentAutoSynced] = useState(true);
 
   // Submission & below-cost modal
   const [submitting, setSubmitting] = useState(false);
@@ -153,6 +154,7 @@ export default function PosTab({ warehouses, onSaleCreated }) {
     setDiscountInput('');
     setDiscountReason('');
     setPayments([createPaymentRow('CASH', '')]);
+    setIsPaymentAutoSynced(true);
   };
 
   const filteredProducts = useMemo(() => {
@@ -282,43 +284,106 @@ export default function PosTab({ warehouses, onSaleCreated }) {
     };
   }, [cart, discountInput, payments]);
 
+  // Auto-sync single payment row with total amount when not manually overridden
+  useEffect(() => {
+    if (!isPaymentAutoSynced) return;
+    const nextAmount =
+      cartSummary.totalTiyin > 0
+        ? fromTiyinToInputString(cartSummary.totalTiyin)
+        : '';
+    setPayments((prev) => {
+      if (prev.length !== 1) return prev;
+      if (prev[0].amount === nextAmount) return prev;
+      return [{ ...prev[0], amount: nextAmount }];
+    });
+  }, [isPaymentAutoSynced, cartSummary.totalTiyin]);
+
   const handleAddPaymentRow = () => {
     const used = new Set(payments.map((p) => p.method));
+    const lastMethod = payments[payments.length - 1]?.method;
     const nextMethod =
-      PAYMENT_METHODS.find((m) => !used.has(m.value))?.value || 'CASH';
+      PAYMENT_METHODS.find((m) => !used.has(m.value))?.value ||
+      PAYMENT_METHODS.find((m) => m.value !== lastMethod)?.value ||
+      'CASH';
     const prefill =
       cartSummary.remainingTiyin > 0
         ? fromTiyinToInputString(cartSummary.remainingTiyin)
         : '';
+    setIsPaymentAutoSynced(false);
     setPayments((prev) => [...prev, createPaymentRow(nextMethod, prefill)]);
   };
 
   const handleFillRemaining = () => {
     if (cartSummary.totalTiyin <= 0) return;
-    setPayments((prev) => {
-      if (prev.length === 0) {
-        return [createPaymentRow('CASH', fromTiyinToInputString(cartSummary.totalTiyin))];
-      }
-      // If there's an empty row, fill that one; otherwise add remaining to the last row
-      const emptyIdx = prev.findIndex((p) => toTiyin(p.amount) === 0);
-      const targetIdx = emptyIdx >= 0 ? emptyIdx : prev.length - 1;
-      const othersSum = prev.reduce(
-        (acc, p, idx) => (idx === targetIdx ? acc : acc + Math.max(0, toTiyin(p.amount))),
+
+    let nextPayments;
+    if (payments.length === 0) {
+      nextPayments = [
+        createPaymentRow('CASH', fromTiyinToInputString(cartSummary.totalTiyin)),
+      ];
+    } else {
+      // If there's an empty/zero row, fill that one; otherwise adjust the last row by remaining
+      const emptyIdx = payments.findIndex((p) => toTiyin(p.amount) === 0);
+      const targetIdx = emptyIdx >= 0 ? emptyIdx : payments.length - 1;
+      const othersSum = payments.reduce(
+        (acc, p, idx) =>
+          idx === targetIdx ? acc : acc + Math.max(0, toTiyin(p.amount)),
         0
       );
       const needed = Math.max(0, cartSummary.totalTiyin - othersSum);
-      return prev.map((p, idx) =>
-        idx === targetIdx ? { ...p, amount: fromTiyinToInputString(needed) } : p
+      nextPayments = payments.map((p, idx) =>
+        idx === targetIdx
+          ? { ...p, amount: fromTiyinToInputString(needed) }
+          : p
       );
-    });
+    }
+
+    setPayments(nextPayments);
+    if (
+      nextPayments.length === 1 &&
+      toTiyin(nextPayments[0].amount) === cartSummary.totalTiyin
+    ) {
+      setIsPaymentAutoSynced(true);
+    }
   };
 
   const updatePaymentRow = (key, patch) => {
+    if ('amount' in patch) {
+      setIsPaymentAutoSynced(false);
+    }
     setPayments((prev) => prev.map((p) => (p.key === key ? { ...p, ...patch } : p)));
   };
 
   const removePaymentRow = (key) => {
-    setPayments((prev) => (prev.length <= 1 ? prev : prev.filter((p) => p.key !== key)));
+    if (payments.length <= 1) return;
+    const next = payments.filter((p) => p.key !== key);
+    if (next.length === 1) {
+      const remainingAmountTiyin = toTiyin(next[0].amount);
+      if (remainingAmountTiyin === 0) {
+        const nextAmount =
+          cartSummary.totalTiyin > 0
+            ? fromTiyinToInputString(cartSummary.totalTiyin)
+            : '';
+        setPayments([{ ...next[0], amount: nextAmount }]);
+        setIsPaymentAutoSynced(true);
+        return;
+      }
+      if (
+        cartSummary.totalTiyin > 0 &&
+        remainingAmountTiyin === cartSummary.totalTiyin
+      ) {
+        setPayments(next);
+        setIsPaymentAutoSynced(true);
+        return;
+      }
+    }
+    setPayments(next);
+  };
+
+  const handleClearCart = () => {
+    setCart([]);
+    setPayments([createPaymentRow('CASH', '')]);
+    setIsPaymentAutoSynced(true);
   };
 
   const resetForm = () => {
@@ -329,6 +394,7 @@ export default function PosTab({ warehouses, onSaleCreated }) {
     setDiscountReason('');
     setNote('');
     setPayments([createPaymentRow('CASH', '')]);
+    setIsPaymentAutoSynced(true);
   };
 
   const submitSalePayload = async (payload) => {
@@ -708,7 +774,7 @@ export default function PosTab({ warehouses, onSaleCreated }) {
             {cart.length > 0 && (
               <button
                 type="button"
-                onClick={() => setCart([])}
+                onClick={handleClearCart}
                 className="text-xs text-red-600 hover:text-red-700"
               >
                 Tozalash
@@ -987,7 +1053,8 @@ export default function PosTab({ warehouses, onSaleCreated }) {
             <div className="flex justify-between">
               <span className="text-slate-600">Chegirma:</span>
               <span className="font-medium text-amber-700">
-                -{formatMoney(cartSummary.discountTiyin / 100)}
+                {cartSummary.discountTiyin > 0 ? '-' : ''}
+                {formatMoney(cartSummary.discountTiyin / 100)}
               </span>
             </div>
             <div className="flex justify-between border-t border-slate-200 pt-2 text-base font-bold">
