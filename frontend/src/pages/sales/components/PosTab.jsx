@@ -13,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { getCustomers } from '../../../api/customers';
+import FormattedNumberInput from '../../../components/FormattedNumberInput';
 import { createCashSale, getPosProducts } from '../../../api/sales';
 import { useAuth } from '../../../context/AuthContext';
 import { useToast } from '../../../context/ToastContext';
@@ -830,14 +831,13 @@ export default function PosTab({ warehouses, onSaleCreated }) {
                           </button>
                         ) : (
                           <div className="flex items-center gap-1.5">
-                            <input
-                              type="number"
-                              min="0.001"
-                              step="any"
+                            <FormattedNumberInput
+                              allowDecimal={true}
+                              min={0.001}
                               value={item.quantity}
-                              onChange={(e) =>
+                              onChange={(val) =>
                                 updateCartItem(item.product_id, {
-                                  quantity: e.target.value,
+                                  quantity: val,
                                 })
                               }
                               className="w-20 rounded border border-slate-300 bg-white px-2 py-1 text-xs text-right focus:border-blue-500 focus:outline-none"
@@ -922,12 +922,11 @@ export default function PosTab({ warehouses, onSaleCreated }) {
               <label className="block text-xs font-medium text-slate-700 mb-1">
                 Chegirma summasi (so&apos;m)
               </label>
-              <input
-                type="number"
-                min="0"
-                step="any"
+              <FormattedNumberInput
+                allowDecimal={false}
+                min={0}
                 value={discountInput}
-                onChange={(e) => setDiscountInput(e.target.value)}
+                onChange={setDiscountInput}
                 placeholder="0"
                 className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
               />
@@ -1006,12 +1005,11 @@ export default function PosTab({ warehouses, onSaleCreated }) {
                   ))}
                 </select>
 
-                <input
-                  type="number"
-                  min="0"
-                  step="any"
+                <FormattedNumberInput
+                  allowDecimal={false}
+                  min={0}
                   value={row.amount}
-                  onChange={(e) => updatePaymentRow(row.key, { amount: e.target.value })}
+                  onChange={(val) => updatePaymentRow(row.key, { amount: val })}
                   placeholder="Summa"
                   className="col-span-4 rounded border border-slate-300 bg-white px-2 py-1.5 text-xs text-right font-medium focus:border-blue-500 focus:outline-none"
                 />

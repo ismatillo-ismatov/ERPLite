@@ -5,7 +5,7 @@ from accounts.permissions import DEFAULT_ROLES
 
 
 class Command(BaseCommand):
-    help = "Dastlabki tizim lavozimlarini (Admin, Omborchi, Shartnomachi) yaratadi"
+    help = "Dastlabki tizim lavozimlarini (Admin, Omborchi, Shartnomachi, Buxgalter) yaratadi"
 
     def handle(self, *args, **options):
         created_count = 0

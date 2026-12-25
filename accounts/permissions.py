@@ -83,6 +83,24 @@ PERMISSION_CATALOG = [
         'group_label': 'Shartnomalar',
         'label': "Shartnoma tuzish va tahrirlash",
     },
+    {
+        'code': 'contracts.manage_tariffs',
+        'group': 'contracts',
+        'group_label': 'Shartnomalar',
+        'label': "Nasiya tariflarini (muddat va ustama foizlarini) boshqarish",
+    },
+    {
+        'code': 'contracts.accept_payment',
+        'group': 'contracts',
+        'group_label': 'Shartnomalar',
+        'label': "Shartnoma bo‘yicha oylik to‘lov qabul qilish",
+    },
+    {
+        'code': 'contracts.cancel',
+        'group': 'contracts',
+        'group_label': 'Shartnomalar',
+        'label': "Shartnomani bekor qilish va tovarni qaytarish",
+    },
     # Sotish narxlari (pricing)
     {
         'code': 'pricing.view',
@@ -101,6 +119,50 @@ PERMISSION_CATALOG = [
         'group': 'pricing',
         'group_label': 'Sotish narxlari',
         'label': "Tan narxidan past narx belgilash (Admin ruxsati)",
+    },
+    # Kassa (finance)
+    {
+        'code': 'finance.view_cash',
+        'group': 'finance',
+        'group_label': 'Kassa',
+        'label': "Kassa qoldiqlari va harakatlarini ko‘rish",
+    },
+    {
+        'code': 'finance.manage_cash',
+        'group': 'finance',
+        'group_label': 'Kassa',
+        'label': "Qo‘lda kirim/chiqim qilish va inkassatsiya yuborish",
+    },
+    {
+        'code': 'finance.confirm_encashment',
+        'group': 'finance',
+        'group_label': 'Kassa',
+        'label': "Inkassatsiyani qabul qilish / rad etish (Buxgalter / Admin)",
+    },
+    # Xarajatlar (expenses)
+    {
+        'code': 'expenses.view',
+        'group': 'expenses',
+        'group_label': 'Xarajatlar',
+        'label': "Xarajatlarni ko‘rish",
+    },
+    {
+        'code': 'expenses.create',
+        'group': 'expenses',
+        'group_label': 'Xarajatlar',
+        'label': "Xarajat kiritish",
+    },
+    {
+        'code': 'expenses.cancel',
+        'group': 'expenses',
+        'group_label': 'Xarajatlar',
+        'label': "Xarajatni bekor qilish",
+    },
+    {
+        'code': 'expenses.manage_categories',
+        'group': 'expenses',
+        'group_label': 'Xarajatlar',
+        'label': "Xarajat kategoriyalarini boshqarish",
     },
     # Xodimlar va Huquqlar (accounts)
     {
@@ -154,9 +216,31 @@ DEFAULT_ROLES = [
             'sales.create',
             'contracts.view',
             'contracts.manage',
+            'contracts.accept_payment',
             'pricing.view',
+            'finance.view_cash',
+            'finance.manage_cash',
+            'expenses.view',
+            'expenses.create',
         ],
         'can_view_all_branches': False,
+        'is_admin': False,
+        'is_system': False,
+    },
+    {
+        'name': 'Buxgalter',
+        'description': 'Barcha filiallar kassasi, inkassatsiya va xarajatlarni nazorat qiluvchi xodim',
+        'permissions': [
+            'finance.view_cash',
+            'finance.confirm_encashment',
+            'expenses.view',
+            'expenses.cancel',
+            'expenses.manage_categories',
+            'sales.view',
+            'contracts.view',
+            'pricing.view',
+        ],
+        'can_view_all_branches': True,
         'is_admin': False,
         'is_system': False,
     },

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, Plus, X, Barcode } from 'lucide-react';
 import Modal from '../../../components/Modal';
+import FormattedNumberInput from '../../../components/FormattedNumberInput';
 import { createMovement } from '../../../api/inventory';
 import { getAllMarkupCategories } from '../../../api/pricing';
 import { useToast } from '../../../context/ToastContext';
@@ -528,12 +529,11 @@ export default function MovementModal({
             <label className="mb-1 block text-xs font-medium text-slate-700">
               Miqdor *
             </label>
-            <input
-              type="number"
-              step="any"
-              min="0"
+            <FormattedNumberInput
+              allowDecimal={true}
+              min={0}
               value={isSerialized ? String(serialList.length) : quantity}
-              onChange={(e) => setQuantity(e.target.value)}
+              onChange={setQuantity}
               readOnly={isSerialized}
               placeholder="Masalan: 10"
               className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none read-only:bg-slate-100 read-only:text-slate-600"
@@ -544,13 +544,12 @@ export default function MovementModal({
             <label className="mb-1 block text-xs font-medium text-slate-700">
               Tan narx (so&apos;m){movementType === 'OUT' ? ' (ixtiyoriy)' : ''}
             </label>
-            <input
-              type="number"
-              step="any"
-              min="0"
+            <FormattedNumberInput
+              allowDecimal={false}
+              min={0}
               value={unitCost}
-              onChange={(e) => setUnitCost(e.target.value)}
-              placeholder="Masalan: 120000"
+              onChange={setUnitCost}
+              placeholder="Masalan: 120 000"
               className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
             />
           </div>

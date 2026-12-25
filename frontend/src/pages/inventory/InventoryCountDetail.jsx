@@ -28,6 +28,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
 import Modal from '../../components/Modal';
+import FormattedNumberInput from '../../components/FormattedNumberInput';
 import { COUNT_STATUS_META } from './InventoryCountList';
 import { formatDateTime, formatNumber, parseApiError } from '../../utils/format';
 
@@ -645,15 +646,14 @@ export default function InventoryCountDetail() {
                               </button>
                             ) : (
                               <div className="inline-flex items-center justify-end gap-2">
-                                <input
-                                  type="number"
-                                  step="any"
-                                  min="0"
+                                <FormattedNumberInput
+                                  allowDecimal={true}
+                                  min={0}
                                   value={qtyInputs[item.product] ?? ''}
-                                  onChange={(e) =>
+                                  onChange={(val) =>
                                     setQtyInputs((prev) => ({
                                       ...prev,
-                                      [item.product]: e.target.value,
+                                      [item.product]: val,
                                     }))
                                   }
                                   onKeyDown={(e) => {

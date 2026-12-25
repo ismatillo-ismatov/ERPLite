@@ -467,6 +467,18 @@ class SalesModuleTestCase(TestCase):
         self.assertEqual(ret_dup.status_code, status.HTTP_400_BAD_REQUEST)
 
         # Full return: return sn_2 -> status RETURNED, total refunded = 22,000,000.00, stock restored to 2
+        from finance.models import CashTransaction, PaymentMethod
+        from finance.services import record_cash_transaction
+
+        record_cash_transaction(
+            branch=self.branch_1,
+            direction=CashTransaction.Direction.IN,
+            method=PaymentMethod.CARD,
+            amount=Decimal('15000000.00'),
+            source_type=CashTransaction.SourceType.MANUAL_IN,
+            user=self.admin_user,
+            description='Test karta qoldig‘i',
+        )
         ret_2 = admin_client.post(
             f'/api/sales/cash-sales/{sale_id}/return/',
             {

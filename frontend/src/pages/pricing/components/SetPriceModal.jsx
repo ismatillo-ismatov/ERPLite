@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, AlertTriangle, ShieldAlert } from 'lucide-react';
 import Modal from '../../../components/Modal';
+import FormattedNumberInput from '../../../components/FormattedNumberInput';
 import { setProductPrice } from '../../../api/pricing';
 import {
   calculateMarkupPrice,
@@ -287,13 +288,12 @@ export default function SetPriceModal({
           <label className="block text-xs font-medium text-slate-700 mb-1">
             Yangi narx (so&apos;m) {!markupCategoryId && <span className="text-red-500">*</span>}
           </label>
-          <input
-            type="number"
-            step="0.01"
-            min="0.01"
+          <FormattedNumberInput
+            allowDecimal={false}
+            min={1}
             value={price}
-            onChange={(e) => handlePriceChange(e.target.value)}
-            placeholder="Masalan: 1500000"
+            onChange={handlePriceChange}
+            placeholder="Masalan: 1 500 000"
             disabled={submitting}
             className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
             required={!markupCategoryId}

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, AlertTriangle } from 'lucide-react';
 import Modal from '../../../components/Modal';
+import FormattedNumberInput from '../../../components/FormattedNumberInput';
 import { createMarkupCategory, updateMarkupCategory } from '../../../api/pricing';
 import { parseApiError } from '../../../utils/format';
 
@@ -112,13 +113,12 @@ export default function MarkupCategoryModal({
           <label className="block text-xs font-medium text-slate-700 mb-1">
             Ustama foizi (%) <span className="text-red-500">*</span>
           </label>
-          <input
-            type="number"
-            step="0.01"
-            min="0"
-            max="9999.99"
+          <FormattedNumberInput
+            allowDecimal={true}
+            min={0}
+            max={9999.99}
             value={percentage}
-            onChange={(e) => setPercentage(e.target.value)}
+            onChange={setPercentage}
             placeholder="Masalan: 10"
             disabled={submitting}
             className="w-full rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"

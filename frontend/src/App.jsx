@@ -12,6 +12,9 @@ import UsersPage from './pages/accounts/UsersPage';
 import PricingPage from './pages/pricing/PricingPage';
 import CustomersPage from './pages/customers/CustomersPage';
 import SalesPage from './pages/sales/SalesPage';
+import ContractsPage from './pages/contracts/ContractsPage';
+import FinancePage from './pages/finance/FinancePage';
+import ExpensesPage from './pages/expenses/ExpensesPage';
 
 function ProtectedRoute({ children }) {
   const { isAuthenticated } = useAuth();
@@ -85,6 +88,30 @@ export default function App() {
                 element={
                   <PermissionRoute permission={['sales.view', 'sales.create']}>
                     <SalesPage />
+                  </PermissionRoute>
+                }
+              />
+              <Route
+                path="/contracts"
+                element={
+                  <PermissionRoute permission="contracts.view">
+                    <ContractsPage />
+                  </PermissionRoute>
+                }
+              />
+              <Route
+                path="/finance"
+                element={
+                  <PermissionRoute permission="finance.view_cash">
+                    <FinancePage />
+                  </PermissionRoute>
+                }
+              />
+              <Route
+                path="/expenses"
+                element={
+                  <PermissionRoute permission={['expenses.view', 'expenses.create']}>
+                    <ExpensesPage />
                   </PermissionRoute>
                 }
               />

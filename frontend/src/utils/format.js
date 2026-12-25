@@ -50,6 +50,22 @@ export function formatDateTime(value) {
 }
 
 /**
+ * YYYY-MM-DD sanani DD.MM.YYYY formatiga o'tkazish.
+ */
+export function formatDate(value) {
+  if (!value) return '—';
+  const str = String(value);
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(str);
+  if (match) {
+    return `${match[3]}.${match[2]}.${match[1]}`;
+  }
+  const d = new Date(value);
+  if (Number.isNaN(d.getTime())) return str;
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`;
+}
+
+/**
  * Tan narx va ustama foizi bo'yicha sotish narxini exact integer (BigInt) arifmetika bilan
  * hisoblaydi va har doim 1 000 so'mgacha yuqoriga (ROUND_CEILING) yaxlitlaydi.
  * Masalan: (1234500, 5) -> 1297000, (1000000, 10) -> 1100000.
@@ -133,6 +149,23 @@ const FIELD_LABELS = {
   discount_reason: 'Chegirma sababi',
   payments: "To'lovlar",
   refund_method: "Qaytarish usuli",
+  refund_amount: 'Qaytarish summasi',
+  tariff: 'Tarif',
+  months: 'Muddat (oy)',
+  markup_percentage: 'Ustama foizi',
+  down_payment: "Boshlang'ich to'lov",
+  down_payments: "Boshlang'ich to'lovlar",
+  contract_date: 'Shartnoma sanasi',
+  guarantor_name: 'Kafil ismi',
+  guarantor_phone: 'Kafil telefoni',
+  cancel_reason: 'Bekor qilish sababi',
+  amount: 'Summa',
+  method: "To'lov usuli",
+  direction: "Yo'nalish",
+  source_type: 'Manba turi',
+  expense_date: 'Xarajat sanasi',
+  rejection_reason: 'Rad etish sababi',
+  reference: 'Hujjat / Izoh raqami',
   detail: '',
   non_field_errors: '',
 };

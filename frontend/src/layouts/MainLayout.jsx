@@ -46,6 +46,27 @@ export const ACTIVE_MENU_ITEMS = [
     permission: ['sales.view', 'sales.create'],
   },
   {
+    label: 'Shartnomalar',
+    path: '/contracts',
+    icon: FileText,
+    exact: true,
+    permission: 'contracts.view',
+  },
+  {
+    label: 'Kassa amaliyotlari',
+    path: '/finance',
+    icon: Wallet,
+    exact: true,
+    permission: 'finance.view_cash',
+  },
+  {
+    label: 'Xarajat',
+    path: '/expenses',
+    icon: Receipt,
+    exact: true,
+    permission: ['expenses.view', 'expenses.create'],
+  },
+  {
     label: 'Xodimlar',
     path: '/users',
     icon: UserCog,
@@ -63,9 +84,6 @@ export const ACTIVE_MENU_ITEMS = [
 
 export const UPCOMING_MENU_ITEMS = [
   { label: 'Dashboard', slug: 'dashboard', icon: LayoutDashboard },
-  { label: 'Shartnomalar', slug: 'contracts', icon: FileText },
-  { label: 'Kassa amaliyotlari', slug: 'cashbox', icon: Wallet },
-  { label: 'Xarajat', slug: 'expenses', icon: Receipt },
   { label: 'Hisobotlar', slug: 'reports', icon: BarChart3 },
   { label: 'Sozlamalar', slug: 'settings', icon: Settings },
 ];
@@ -77,6 +95,9 @@ function getPageTitle(pathname) {
   if (pathname === '/pricing') return 'Sotish narxlari';
   if (pathname === '/customers') return 'Mijozlar';
   if (pathname === '/sales') return 'Naqd savdo';
+  if (pathname === '/contracts') return 'Shartnomalar';
+  if (pathname === '/finance') return 'Kassa amaliyotlari';
+  if (pathname === '/expenses') return 'Xarajat';
   if (pathname === '/users') return 'Xodimlar';
   if (pathname === '/roles') return 'Huquqlarni boshqarish';
   const upcoming = UPCOMING_MENU_ITEMS.find((item) => pathname === `/coming-soon/${item.slug}`);

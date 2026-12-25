@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import Modal from '../../../components/Modal';
+import FormattedNumberInput from '../../../components/FormattedNumberInput';
 import { getCashSale, returnCashSale } from '../../../api/sales';
 import { useToast } from '../../../context/ToastContext';
 import { formatMoney, formatNumber, parseApiError } from '../../../utils/format';
@@ -237,13 +238,12 @@ export default function SaleReturnModal({ isOpen, onClose, saleId, onReturned })
                     {!item.is_serialized && !disabled && (
                       <div className="flex items-center gap-2">
                         <label className="text-xs text-slate-600">Qaytarish:</label>
-                        <input
-                          type="number"
-                          min="0"
+                        <FormattedNumberInput
+                          allowDecimal={true}
+                          min={0}
                           max={remaining}
-                          step="any"
                           value={sel.qty}
-                          onChange={(e) => setItemQty(item.id, e.target.value)}
+                          onChange={(val) => setItemQty(item.id, val)}
                           className="w-24 rounded-md border border-slate-300 px-2.5 py-1 text-sm text-right focus:border-blue-500 focus:outline-none"
                         />
                         <span className="text-xs text-slate-500">

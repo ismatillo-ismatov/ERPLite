@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AlertCircle } from 'lucide-react';
 import Modal from '../../../components/Modal';
+import FormattedNumberInput from '../../../components/FormattedNumberInput';
 import { createProduct } from '../../../api/inventory';
 import { useToast } from '../../../context/ToastContext';
 import { parseApiError } from '../../../utils/format';
@@ -159,12 +160,11 @@ export default function ProductModal({
             <label className="mb-1 block text-xs font-medium text-slate-700">
               Minimal qoldiq
             </label>
-            <input
-              type="number"
-              step="any"
-              min="0"
+            <FormattedNumberInput
+              allowDecimal={true}
+              min={0}
               value={minStock}
-              onChange={(e) => setMinStock(e.target.value)}
+              onChange={setMinStock}
               placeholder="0"
               className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-blue-600 focus:outline-none"
             />

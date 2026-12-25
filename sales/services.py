@@ -460,8 +460,9 @@ def create_cash_sale(
             )
         created_items.append((sale_item, item_data['serial_objs']))
 
+    created_payments = []
     if prepared_payments:
-        CashSalePayment.objects.bulk_create(
+        created_payments = CashSalePayment.objects.bulk_create(
             [
                 CashSalePayment(
                     sale=sale,
@@ -473,7 +474,7 @@ def create_cash_sale(
             ]
         )
 
-    # Holat B: Ombor qoldig‘ini va IMEI statusini yechish
+    # Holat B: Ombor qoldig‘ini va IMEI statusini yechish hamda kassaga kirim yozish
     if not needs_discount_approval:
         for sale_item, serial_objs in created_items:
             create_movement(
@@ -493,6 +494,23 @@ def create_cash_sale(
                 reference_id=sale.id,
                 note=f"Naqd savdo {sale.sale_number}",
             )
+
+        if sale.status == CashSale.Status.COMPLETED and created_payments:
+            from finance.models import CashTransaction
+            from finance.services import record_cash_transaction
+
+            for payment in created_payments:
+                record_cash_transaction(
+                    branch=sale.branch,
+                    direction=CashTransaction.Direction.IN,
+                    method=payment.method,
+                    amount=payment.amount,
+                    source_type=CashTransaction.SourceType.CASH_SALE,
+                    cash_sale=sale,
+                    reference=payment.reference,
+                    user=user,
+                    description=f"Naqd savdo {sale.sale_number}",
+                )
 
     return sale
 
@@ -618,6 +636,25 @@ def approve_cash_sale_discount(*, sale: CashSale, user, allow_below_cost: bool =
             'completed_at',
         ]
     )
+
+    sale_payments = list(locked_sale.payments.order_by('id'))
+    if sale_payments:
+        from finance.models import CashTransaction
+        from finance.services import record_cash_transaction
+
+        for payment in sale_payments:
+            record_cash_transaction(
+                branch=locked_sale.branch,
+                direction=CashTransaction.Direction.IN,
+                method=payment.method,
+                amount=payment.amount,
+                source_type=CashTransaction.SourceType.CASH_SALE,
+                cash_sale=locked_sale,
+                reference=payment.reference,
+                user=user,
+                description=f"Naqd savdo {locked_sale.sale_number}",
+            )
+
     return locked_sale
 
 
@@ -871,5 +908,21 @@ def return_cash_sale(
         else CashSale.Status.PARTIALLY_RETURNED
     )
     locked_sale.save(update_fields=['status'])
+
+    if refund_amount > Decimal('0.00'):
+        from finance.models import CashTransaction
+        from finance.services import record_cash_transaction
+
+        record_cash_transaction(
+            branch=locked_sale.branch,
+            direction=CashTransaction.Direction.OUT,
+            method=refund_method,
+            amount=refund_amount,
+            source_type=CashTransaction.SourceType.CASH_SALE_RETURN,
+            cash_sale=locked_sale,
+            reference=locked_sale.sale_number,
+            user=user,
+            description=f"Vozvrat {locked_sale.sale_number}: {cleaned_reason}"[:255],
+        )
 
     return sale_return
