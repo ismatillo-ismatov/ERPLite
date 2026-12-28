@@ -1,6 +1,8 @@
 from decimal import Decimal
 
-from rest_framework import mixins, status, viewsets
+from django.db import transaction
+from django.db.models import Count
+from rest_framework import mixins, permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.filters import SearchFilter
@@ -52,27 +54,100 @@ def filter_queryset_by_branch(queryset, user, branch_field='warehouse__branch'):
     return queryset.filter(**{branch_field: user.branch})
 
 
+def _can_view_inactive(user, allowed_perms) -> bool:
+    if not user or not user.is_authenticated:
+        return False
+    return any(user.has_erp_perm(code) for code in allowed_perms)
+
+
+def _wants_include_inactive(request, allowed_perms) -> bool:
+    raw = (request.query_params.get('include_inactive') or '').strip().lower()
+    if raw not in ('true', '1', 'yes'):
+        return False
+    return _can_view_inactive(request.user, allowed_perms)
+
+
+class UnitOfMeasurePermission(permissions.BasePermission):
+    def has_permission(self, request, view):
+        user = getattr(request, 'user', None)
+        if not user or not user.is_authenticated:
+            return False
+        if request.method in permissions.SAFE_METHODS:
+            return True
+        return user.has_erp_perm('settings.manage') or user.has_erp_perm(
+            'inventory.manage'
+        )
+
+
 class BranchViewSet(viewsets.ModelViewSet):
-    queryset = Branch.objects.all()
+    http_method_names = ['get', 'post', 'put', 'patch', 'head', 'options']
+    queryset = Branch.objects.annotate(warehouses_count=Count('warehouses')).order_by(
+        'name', 'id'
+    )
     serializer_class = BranchSerializer
     permission_classes = [HasERPPermission]
-    read_permission = 'inventory.view'
-    write_permission = 'inventory.manage'
+    read_permission = ('inventory.view', 'settings.view', 'settings.manage')
+    write_permission = 'settings.manage'
+    filter_backends = [SearchFilter]
+    search_fields = ['name', 'address']
+
+    def get_queryset(self):
+        user = self.request.user
+        if not user or not user.is_authenticated:
+            return Branch.objects.none()
+
+        qs = super().get_queryset()
+        if not user.can_view_all_branches():
+            if not user.branch_id:
+                return qs.none()
+            qs = qs.filter(pk=user.branch_id)
+
+        inactive_perms = ('settings.view', 'settings.manage')
+        if self.action == 'list':
+            if not _wants_include_inactive(self.request, inactive_perms):
+                qs = qs.filter(is_active=True)
+        elif not _can_view_inactive(user, inactive_perms):
+            qs = qs.filter(is_active=True)
+
+        return qs
+
+    def perform_create(self, serializer):
+        with transaction.atomic():
+            branch = serializer.save()
+            from finance.services import get_or_create_branch_cashbox
+
+            get_or_create_branch_cashbox(branch)
 
 
 class WarehouseViewSet(viewsets.ModelViewSet):
-    queryset = Warehouse.objects.select_related('branch').all()
+    http_method_names = ['get', 'post', 'put', 'patch', 'head', 'options']
+    queryset = Warehouse.objects.select_related('branch').order_by(
+        'branch__name', 'name', 'id'
+    )
     serializer_class = WarehouseSerializer
     permission_classes = [HasERPPermission]
-    read_permission = 'inventory.view'
-    write_permission = 'inventory.manage'
+    read_permission = ('inventory.view', 'settings.view', 'settings.manage')
+    write_permission = 'settings.manage'
     filter_backends = [SearchFilter]
     search_fields = ['name', 'branch__name']
 
     def get_queryset(self):
-        return filter_queryset_by_branch(
-            super().get_queryset(), self.request.user, branch_field='branch'
+        user = self.request.user
+        qs = filter_queryset_by_branch(
+            super().get_queryset(), user, branch_field='branch'
         )
+        branch_id = self.request.query_params.get('branch')
+        if branch_id:
+            qs = qs.filter(branch_id=branch_id)
+
+        inactive_perms = ('settings.view', 'settings.manage')
+        if self.action == 'list':
+            if not _wants_include_inactive(self.request, inactive_perms):
+                qs = qs.filter(is_active=True)
+        elif not _can_view_inactive(user, inactive_perms):
+            qs = qs.filter(is_active=True)
+
+        return qs
 
     def perform_create(self, serializer):
         user = self.request.user
@@ -94,13 +169,24 @@ class WarehouseViewSet(viewsets.ModelViewSet):
 
 
 class CategoryViewSet(viewsets.ModelViewSet):
-    queryset = Category.objects.all()
+    http_method_names = ['get', 'post', 'put', 'patch', 'head', 'options']
+    queryset = Category.objects.all().order_by('name', 'id')
     serializer_class = CategorySerializer
     permission_classes = [HasERPPermission]
-    read_permission = 'inventory.view'
-    write_permission = 'inventory.manage'
+    read_permission = ('inventory.view', 'settings.view', 'settings.manage')
+    write_permission = ('settings.manage', 'inventory.manage')
     filter_backends = [SearchFilter]
     search_fields = ['name']
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        inactive_perms = ('settings.view', 'settings.manage', 'inventory.manage')
+        if self.action == 'list':
+            if not _wants_include_inactive(self.request, inactive_perms):
+                qs = qs.filter(is_active=True)
+        elif not _can_view_inactive(self.request.user, inactive_perms):
+            qs = qs.filter(is_active=True)
+        return qs
 
 
 class ProductViewSet(viewsets.ModelViewSet):
@@ -125,13 +211,22 @@ class ProductViewSet(viewsets.ModelViewSet):
 
 
 class UnitOfMeasureViewSet(viewsets.ModelViewSet):
-    queryset = UnitOfMeasure.objects.all()
+    http_method_names = ['get', 'post', 'put', 'patch', 'head', 'options']
+    queryset = UnitOfMeasure.objects.all().order_by('name', 'id')
     serializer_class = UnitOfMeasureSerializer
-    permission_classes = [HasERPPermission]
-    read_permission = 'inventory.view'
-    write_permission = 'inventory.manage'
+    permission_classes = [UnitOfMeasurePermission]
     filter_backends = [SearchFilter]
     search_fields = ['name', 'short_name']
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        inactive_perms = ('settings.view', 'settings.manage', 'inventory.manage')
+        if self.action == 'list':
+            if not _wants_include_inactive(self.request, inactive_perms):
+                qs = qs.filter(is_active=True)
+        elif not _can_view_inactive(self.request.user, inactive_perms):
+            qs = qs.filter(is_active=True)
+        return qs
 
 
 class StockViewSet(viewsets.ReadOnlyModelViewSet):

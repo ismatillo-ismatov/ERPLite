@@ -23,6 +23,10 @@ router.register(r'stocks', StockViewSet)
 router.register(r'serial-numbers', SerialNumberViewSet)
 router.register(r'movements', StockMovementViewSet)
 router.register(r'inventory/counts', InventoryCountViewSet, basename='inventory-count')
+router.register(r'inventory/branches', BranchViewSet, basename='inventory-branch')
+router.register(r'inventory/warehouses', WarehouseViewSet, basename='inventory-warehouse')
+router.register(r'inventory/categories', CategoryViewSet, basename='inventory-category')
+router.register(r'inventory/units', UnitOfMeasureViewSet, basename='inventory-unit')
 
 urlpatterns = [
     path('', include(router.urls)),

@@ -17,9 +17,39 @@ from .models import (
 
 
 class BranchSerializer(serializers.ModelSerializer):
+    warehouses_count = serializers.SerializerMethodField()
+
     class Meta:
         model = Branch
-        fields = ['id', 'name', 'address', 'legacy_id']
+        fields = [
+            'id',
+            'name',
+            'address',
+            'is_active',
+            'warehouses_count',
+            'legacy_id',
+        ]
+        read_only_fields = ['id', 'warehouses_count', 'legacy_id']
+
+    def get_warehouses_count(self, obj) -> int:
+        annotated = getattr(obj, 'warehouses_count', None)
+        if annotated is not None:
+            return annotated
+        return obj.warehouses.count()
+
+    def validate_name(self, value):
+        cleaned = (value or '').strip()
+        if not cleaned:
+            raise serializers.ValidationError("Filial nomi bo‘sh bo‘lishi mumkin emas")
+        qs = Branch.objects.filter(name__iexact=cleaned)
+        if self.instance is not None:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError("Bunday nomli filial allaqachon mavjud")
+        return cleaned
+
+    def validate_address(self, value):
+        return (value or '').strip()
 
 
 class WarehouseSerializer(serializers.ModelSerializer):
@@ -36,11 +66,19 @@ class WarehouseSerializer(serializers.ModelSerializer):
             'is_active',
             'legacy_id',
         ]
+        read_only_fields = ['id', 'branch_name', 'legacy_id']
+        extra_kwargs = {
+            'branch': {'required': True, 'allow_null': False},
+        }
 
     def validate(self, attrs):
         branch = attrs.get('branch', self.instance.branch if self.instance else None)
         name = attrs.get('name', self.instance.name if self.instance else '')
-        cleaned_name = name.strip()
+        cleaned_name = (name or '').strip()
+        if not cleaned_name:
+            raise serializers.ValidationError(
+                {'name': "Ombor nomi bo‘sh bo‘lishi mumkin emas"}
+            )
         if branch and cleaned_name:
             qs = Warehouse.objects.filter(branch=branch, name__iexact=cleaned_name)
             if self.instance is not None:
@@ -57,13 +95,43 @@ class WarehouseSerializer(serializers.ModelSerializer):
 class CategorySerializer(serializers.ModelSerializer):
     class Meta:
         model = Category
-        fields = ['id', 'name', 'parent', 'legacy_id']
+        fields = ['id', 'name', 'parent', 'is_active', 'legacy_id']
+        read_only_fields = ['id', 'legacy_id']
+
+    def validate_name(self, value):
+        cleaned = (value or '').strip()
+        if not cleaned:
+            raise serializers.ValidationError("Kategoriya nomi bo‘sh bo‘lishi mumkin emas")
+        qs = Category.objects.filter(name__iexact=cleaned)
+        if self.instance is not None:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError("Bunday nomli kategoriya allaqachon mavjud")
+        return cleaned
 
 
 class UnitOfMeasureSerializer(serializers.ModelSerializer):
     class Meta:
         model = UnitOfMeasure
-        fields = ['id', 'name', 'short_name', 'legacy_id']
+        fields = ['id', 'name', 'short_name', 'is_active', 'legacy_id']
+        read_only_fields = ['id', 'legacy_id']
+
+    def validate_name(self, value):
+        cleaned = (value or '').strip()
+        if not cleaned:
+            raise serializers.ValidationError("Birlik nomi bo‘sh bo‘lishi mumkin emas")
+        qs = UnitOfMeasure.objects.filter(name__iexact=cleaned)
+        if self.instance is not None:
+            qs = qs.exclude(pk=self.instance.pk)
+        if qs.exists():
+            raise serializers.ValidationError("Bunday nomli o‘lchov birligi allaqachon mavjud")
+        return cleaned
+
+    def validate_short_name(self, value):
+        cleaned = (value or '').strip()
+        if not cleaned:
+            raise serializers.ValidationError("Qisqa nom bo‘sh bo‘lishi mumkin emas")
+        return cleaned
 
 
 class ProductUnitSerializer(serializers.ModelSerializer):

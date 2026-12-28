@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from accounts.models import Role, User
+from accounts.models import CompanySettings, Role, User
 from accounts.permissions import VALID_PERMISSION_CODES
 from inventory.models import Branch
 
@@ -261,3 +261,43 @@ class ResetPasswordSerializer(serializers.Serializer):
                 "Yangi parol kamida 6 ta belgidan iborat bo‘lishi kerak"
             )
         return value
+
+
+class CompanySettingsSerializer(serializers.ModelSerializer):
+    updated_by_name = serializers.SerializerMethodField()
+
+    class Meta:
+        model = CompanySettings
+        fields = [
+            'id',
+            'company_name',
+            'legal_name',
+            'phone',
+            'address',
+            'inn',
+            'receipt_header',
+            'receipt_footer',
+            'contract_terms',
+            'updated_by',
+            'updated_by_name',
+            'updated_at',
+        ]
+        read_only_fields = ['id', 'updated_by', 'updated_by_name', 'updated_at']
+
+    def get_updated_by_name(self, obj) -> str | None:
+        if not obj.updated_by_id or not obj.updated_by:
+            return None
+        full = f'{obj.updated_by.first_name} {obj.updated_by.last_name}'.strip()
+        return full or obj.updated_by.username
+
+    def validate_company_name(self, value):
+        cleaned = (value or '').strip()
+        if not cleaned:
+            raise serializers.ValidationError("Kompaniya nomi bo‘sh bo‘lishi mumkin emas")
+        return cleaned
+
+    def validate(self, attrs):
+        for field in ('legal_name', 'phone', 'address', 'inn', 'receipt_header', 'receipt_footer'):
+            if field in attrs and attrs[field] is not None:
+                attrs[field] = attrs[field].strip()
+        return attrs

@@ -8,6 +8,7 @@ from django.db.models import Q
 class Branch(models.Model):
     name = models.CharField(max_length=255)
     address = models.CharField(max_length=255, blank=True)
+    is_active = models.BooleanField(default=True)
     legacy_id = models.IntegerField(null=True, blank=True, unique=True)
 
     def __str__(self):
@@ -47,6 +48,7 @@ class Category(models.Model):
         related_name='children',
         on_delete=models.CASCADE,
     )
+    is_active = models.BooleanField(default=True)
     legacy_id = models.IntegerField(null=True, blank=True, unique=True)
 
     def __str__(self):
@@ -56,6 +58,7 @@ class Category(models.Model):
 class UnitOfMeasure(models.Model):
     name = models.CharField(max_length=50)
     short_name = models.CharField(max_length=10)
+    is_active = models.BooleanField(default=True)
     legacy_id = models.IntegerField(null=True, blank=True, unique=True)
 
     def __str__(self):

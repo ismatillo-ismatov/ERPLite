@@ -1,5 +1,5 @@
 from django.db.models import Count
-from rest_framework import mixins, status, viewsets
+from rest_framework import mixins, permissions, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.filters import SearchFilter
@@ -7,15 +7,51 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from accounts.models import Role, User
+from accounts.models import CompanySettings, Role, User
 from accounts.permissions import HasERPPermission, PERMISSION_CATALOG
 from accounts.serializers import (
+    CompanySettingsSerializer,
     CurrentUserSerializer,
     ResetPasswordSerializer,
     RoleSerializer,
     UserSerializer,
 )
 from inventory.models import Branch
+
+
+class CompanySettingsPermission(permissions.BasePermission):
+    def has_permission(self, request, view):
+        user = getattr(request, 'user', None)
+        if not user or not user.is_authenticated:
+            return False
+        if request.method in permissions.SAFE_METHODS:
+            return True
+        return user.has_erp_perm('settings.manage')
+
+
+class CompanySettingsView(APIView):
+    http_method_names = ['get', 'put', 'patch', 'head', 'options']
+    permission_classes = [CompanySettingsPermission]
+    serializer_class = CompanySettingsSerializer
+
+    def get(self, request):
+        obj = CompanySettings.get_solo()
+        serializer = CompanySettingsSerializer(obj)
+        return Response(serializer.data)
+
+    def put(self, request):
+        obj = CompanySettings.get_solo()
+        serializer = CompanySettingsSerializer(obj, data=request.data)
+        serializer.is_valid(raise_exception=True)
+        serializer.save(updated_by=request.user)
+        return Response(serializer.data, status=status.HTTP_200_OK)
+
+    def patch(self, request):
+        obj = CompanySettings.get_solo()
+        serializer = CompanySettingsSerializer(obj, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        serializer.save(updated_by=request.user)
+        return Response(serializer.data, status=status.HTTP_200_OK)
 
 
 class CurrentUserView(APIView):
@@ -125,6 +161,6 @@ class UserViewSet(
         ]
         branches = [
             {'id': b.id, 'name': b.name}
-            for b in Branch.objects.order_by('name')
+            for b in Branch.objects.filter(is_active=True).order_by('name')
         ]
         return Response({'roles': roles, 'branches': branches})

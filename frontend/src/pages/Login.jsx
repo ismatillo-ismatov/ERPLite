@@ -6,7 +6,7 @@ import { useToast } from '../context/ToastContext';
 import { parseApiError } from '../utils/format';
 
 export default function Login() {
-  const { isAuthenticated, login } = useAuth();
+  const { isAuthenticated, hasPermission, login } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
 
@@ -16,7 +16,8 @@ export default function Login() {
   const [submitting, setSubmitting] = useState(false);
 
   if (isAuthenticated) {
-    return <Navigate to="/inventory" replace />;
+    const dest = hasPermission('reports.view_dashboard') ? '/dashboard' : '/inventory';
+    return <Navigate to={dest} replace />;
   }
 
   const handleSubmit = async (e) => {
@@ -29,9 +30,11 @@ export default function Login() {
 
     setSubmitting(true);
     try {
-      await login(username.trim(), password);
+      const result = await login(username.trim(), password);
+      const perms = Array.isArray(result?.user?.permissions) ? result.user.permissions : [];
+      const dest = perms.includes('reports.view_dashboard') ? '/dashboard' : '/inventory';
       toast.success('Tizimga muvaffaqiyatli kirdingiz');
-      navigate('/inventory', { replace: true });
+      navigate(dest, { replace: true });
     } catch (err) {
       const msg = parseApiError(err, "Login yoki parol noto'g'ri");
       setError(msg);

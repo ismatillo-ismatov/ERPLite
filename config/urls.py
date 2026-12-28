@@ -25,6 +25,7 @@ from drf_spectacular.views import (
 
 )
 
+from accounts.views import CompanySettingsView
 import inventory
 
 urlpatterns = [
@@ -33,11 +34,13 @@ urlpatterns = [
     path('api/refresh/',TokenRefreshView.as_view(),name="token_obtain_pair"),
 
     path('api/accounts/', include('accounts.urls')),
+    path('api/settings/company/', CompanySettingsView.as_view(), name='company-settings'),
     path('api/pricing/', include('pricing.urls')),
     path('api/customers/', include('customers.urls')),
     path('api/sales/', include('sales.urls')),
     path('api/contracts/', include('contracts.urls')),
     path('api/finance/', include('finance.urls')),
+    path('api/reports/', include('reports.urls')),
     path('api/', include("inventory.urls")),
 
     path('api/schema/',SpectacularAPIView.as_view(),name='schema'),

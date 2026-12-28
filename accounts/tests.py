@@ -354,3 +354,313 @@ class DynamicRBACTestCase(TestCase):
         perms_resp = admin_client.get('/api/accounts/permissions/')
         self.assertEqual(perms_resp.status_code, status.HTTP_200_OK)
         self.assertEqual(len(perms_resp.data), len(ALL_PERMISSION_CODES))
+
+
+class SettingsModuleTestCase(TestCase):
+    def setUp(self):
+        from django.core.management import call_command
+
+        call_command('seed_roles')
+
+        self.admin_role = Role.objects.get(name='Admin')
+        self.omborchi_role = Role.objects.get(name='Omborchi')
+        self.shartnomachi_role = Role.objects.get(name='Shartnomachi')
+        self.buxgalter_role = Role.objects.get(name='Buxgalter')
+
+        self.branch_1 = Branch.objects.create(
+            name='Asosiy filial', address='Farg‘ona markaz'
+        )
+        self.wh_1 = Warehouse.objects.create(
+            branch=self.branch_1,
+            name='Asosiy ombor',
+            warehouse_type=Warehouse.WarehouseType.MAIN,
+        )
+
+        self.admin_user = User.objects.create_user(
+            username='set_admin',
+            first_name='Admin',
+            last_name='Bosh',
+            password='password123',
+            role=self.admin_role,
+        )
+        self.omborchi_user = User.objects.create_user(
+            username='set_omborchi',
+            first_name='Sardor',
+            last_name='Omborchi',
+            password='password123',
+            role=self.omborchi_role,
+            branch=self.branch_1,
+        )
+        self.shartnomachi_user = User.objects.create_user(
+            username='set_shartnomachi',
+            first_name='Jasur',
+            last_name='Shartnomachi',
+            password='password123',
+            role=self.shartnomachi_role,
+            branch=self.branch_1,
+        )
+        self.buxgalter_user = User.objects.create_user(
+            username='set_buxgalter',
+            first_name='Madina',
+            last_name='Buxgalter',
+            password='password123',
+            role=self.buxgalter_role,
+        )
+
+    def _auth_client(self, user):
+        client = APIClient()
+        client.force_authenticate(user=user)
+        return client
+
+    def test_1_company_settings_read_all_write_admin_only_and_405(self):
+        from accounts.models import CompanySettings
+
+        # Non-admin roles must NOT have settings.manage
+        for u in (self.omborchi_user, self.shartnomachi_user, self.buxgalter_user):
+            self.assertFalse(u.has_erp_perm('settings.manage'))
+
+        # Omborchi can GET /api/settings/company/ -> 200
+        omb_client = self._auth_client(self.omborchi_user)
+        get_resp = omb_client.get('/api/settings/company/')
+        self.assertEqual(get_resp.status_code, status.HTTP_200_OK)
+        self.assertEqual(get_resp.data['company_name'], 'ERPLite')
+        self.assertIn('penya', get_resp.data['contract_terms'].lower())
+
+        # Omborchi PATCH -> 403
+        patch_forb = omb_client.patch(
+            '/api/settings/company/',
+            {'company_name': 'Hacked Name'},
+            format='json',
+        )
+        self.assertEqual(patch_forb.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Admin PATCH -> 200 and persisted
+        admin_client = self._auth_client(self.admin_user)
+        patch_ok = admin_client.patch(
+            '/api/settings/company/',
+            {
+                'company_name': 'Baraka Texnika',
+                'legal_name': 'BARAKA TEXNIKA MCHJ',
+                'phone': '+998901234567',
+                'address': 'Farg‘ona, Mustaqillik 12',
+                'inn': '309123456',
+                'receipt_header': 'Xush kelibsiz!',
+                'receipt_footer': 'Xaridingiz uchun katta rahmat!',
+            },
+            format='json',
+        )
+        self.assertEqual(patch_ok.status_code, status.HTTP_200_OK)
+        self.assertEqual(patch_ok.data['company_name'], 'Baraka Texnika')
+        self.assertEqual(patch_ok.data['updated_by'], self.admin_user.id)
+
+        solo = CompanySettings.get_solo()
+        self.assertEqual(solo.company_name, 'Baraka Texnika')
+        self.assertEqual(solo.legal_name, 'BARAKA TEXNIKA MCHJ')
+        self.assertEqual(solo.inn, '309123456')
+        self.assertEqual(solo.updated_by_id, self.admin_user.id)
+
+        # POST and DELETE -> 405
+        self.assertEqual(
+            admin_client.post('/api/settings/company/', {}, format='json').status_code,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+        self.assertEqual(
+            admin_client.delete('/api/settings/company/').status_code,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+
+    def test_2_create_branch_auto_creates_cashbox_and_delete_405(self):
+        from finance.models import Cashbox
+
+        admin_client = self._auth_client(self.admin_user)
+
+        create_resp = admin_client.post(
+            '/api/inventory/branches/',
+            {'name': 'Qo‘qon filiali', 'address': 'Qo‘qon shahri'},
+            format='json',
+        )
+        self.assertEqual(create_resp.status_code, status.HTTP_201_CREATED)
+        new_branch_id = create_resp.data['id']
+        self.assertEqual(create_resp.data['warehouses_count'], 0)
+        self.assertTrue(create_resp.data['is_active'])
+
+        # Finance Cashbox must be automatically created
+        self.assertTrue(Cashbox.objects.filter(branch_id=new_branch_id).exists())
+
+        # Existing branch_1 reports warehouses_count == 1
+        list_resp = admin_client.get('/api/inventory/branches/')
+        self.assertEqual(list_resp.status_code, status.HTTP_200_OK)
+        rows = list_resp.data['results'] if isinstance(list_resp.data, dict) else list_resp.data
+        by_id = {row['id']: row for row in rows}
+        self.assertEqual(by_id[self.branch_1.id]['warehouses_count'], 1)
+        self.assertEqual(by_id[new_branch_id]['warehouses_count'], 0)
+
+        # DELETE branch -> 405
+        del_resp = admin_client.delete(f'/api/inventory/branches/{new_branch_id}/')
+        self.assertEqual(del_resp.status_code, status.HTTP_405_METHOD_NOT_ALLOWED)
+
+        # Shartnomachi cannot create branch -> 403
+        sh_client = self._auth_client(self.shartnomachi_user)
+        forb_resp = sh_client.post(
+            '/api/inventory/branches/',
+            {'name': 'Ruxsatsiz filial'},
+            format='json',
+        )
+        self.assertEqual(forb_resp.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_3_units_and_categories_crud_and_delete_405(self):
+        admin_client = self._auth_client(self.admin_user)
+
+        # Create unit with '?' short_name then fix to 'Dn'
+        u_create = admin_client.post(
+            '/api/inventory/units/',
+            {'name': 'Dona', 'short_name': '?'},
+            format='json',
+        )
+        self.assertEqual(u_create.status_code, status.HTTP_201_CREATED)
+        unit_id = u_create.data['id']
+
+        u_patch = admin_client.patch(
+            f'/api/inventory/units/{unit_id}/',
+            {'short_name': 'Dn'},
+            format='json',
+        )
+        self.assertEqual(u_patch.status_code, status.HTTP_200_OK)
+        self.assertEqual(u_patch.data['short_name'], 'Dn')
+
+        # DELETE unit -> 405
+        self.assertEqual(
+            admin_client.delete(f'/api/inventory/units/{unit_id}/').status_code,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+
+        # Category POST & PATCH
+        c_create = admin_client.post(
+            '/api/inventory/categories/',
+            {'name': 'Maishiy texnika'},
+            format='json',
+        )
+        self.assertEqual(c_create.status_code, status.HTTP_201_CREATED)
+        cat_id = c_create.data['id']
+
+        c_patch = admin_client.patch(
+            f'/api/inventory/categories/{cat_id}/',
+            {'name': 'Katta maishiy texnika', 'is_active': False},
+            format='json',
+        )
+        self.assertEqual(c_patch.status_code, status.HTTP_200_OK)
+        self.assertEqual(c_patch.data['name'], 'Katta maishiy texnika')
+        self.assertFalse(c_patch.data['is_active'])
+
+        # DELETE category -> 405
+        self.assertEqual(
+            admin_client.delete(f'/api/inventory/categories/{cat_id}/').status_code,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+
+    def test_4_warehouse_crud_admin_vs_shartnomachi(self):
+        admin_client = self._auth_client(self.admin_user)
+        sh_client = self._auth_client(self.shartnomachi_user)
+
+        # Shartnomachi POST / PATCH -> 403
+        self.assertEqual(
+            sh_client.post(
+                '/api/inventory/warehouses/',
+                {
+                    'branch': self.branch_1.id,
+                    'name': 'Yangi ombor',
+                    'warehouse_type': Warehouse.WarehouseType.SHOWROOM,
+                },
+                format='json',
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+        self.assertEqual(
+            sh_client.patch(
+                f'/api/inventory/warehouses/{self.wh_1.id}/',
+                {'name': 'Ozgargan'},
+                format='json',
+            ).status_code,
+            status.HTTP_403_FORBIDDEN,
+        )
+
+        # Admin POST -> 201, PATCH -> 200, DELETE -> 405
+        w_create = admin_client.post(
+            '/api/inventory/warehouses/',
+            {
+                'branch': self.branch_1.id,
+                'name': 'Vitrina 2',
+                'warehouse_type': Warehouse.WarehouseType.SHOWROOM,
+            },
+            format='json',
+        )
+        self.assertEqual(w_create.status_code, status.HTTP_201_CREATED)
+        wh_id = w_create.data['id']
+
+        w_patch = admin_client.patch(
+            f'/api/inventory/warehouses/{wh_id}/',
+            {'name': 'Vitrina Asosiy'},
+            format='json',
+        )
+        self.assertEqual(w_patch.status_code, status.HTTP_200_OK)
+        self.assertEqual(w_patch.data['name'], 'Vitrina Asosiy')
+
+        self.assertEqual(
+            admin_client.delete(f'/api/inventory/warehouses/{wh_id}/').status_code,
+            status.HTTP_405_METHOD_NOT_ALLOWED,
+        )
+
+    def test_5_inactive_branch_and_warehouse_visibility(self):
+        admin_client = self._auth_client(self.admin_user)
+        b_inactive = Branch.objects.create(name='Yopilgan filial', is_active=True)
+        w_inactive = Warehouse.objects.create(
+            branch=self.branch_1,
+            name='Yopilgan ombor',
+            warehouse_type=Warehouse.WarehouseType.DEFECT,
+            is_active=True,
+        )
+
+        # Deactivate via PATCH
+        self.assertEqual(
+            admin_client.patch(
+                f'/api/inventory/branches/{b_inactive.id}/',
+                {'is_active': False},
+                format='json',
+            ).status_code,
+            status.HTTP_200_OK,
+        )
+        self.assertEqual(
+            admin_client.patch(
+                f'/api/inventory/warehouses/{w_inactive.id}/',
+                {'is_active': False},
+                format='json',
+            ).status_code,
+            status.HTTP_200_OK,
+        )
+
+        # Default active lists hide inactive records
+        active_branches = admin_client.get('/api/inventory/branches/').data['results']
+        self.assertNotIn(b_inactive.id, [b['id'] for b in active_branches])
+
+        active_warehouses = admin_client.get('/api/inventory/warehouses/').data['results']
+        self.assertNotIn(w_inactive.id, [w['id'] for w in active_warehouses])
+
+        # With include_inactive=true, Settings view sees them
+        all_branches = admin_client.get(
+            '/api/inventory/branches/', {'include_inactive': 'true'}
+        ).data['results']
+        self.assertIn(b_inactive.id, [b['id'] for b in all_branches])
+
+        all_warehouses = admin_client.get(
+            '/api/inventory/warehouses/', {'include_inactive': 'true'}
+        ).data['results']
+        self.assertIn(w_inactive.id, [w['id'] for w in all_warehouses])
+
+        # Re-activating via PATCH works cleanly
+        reactivate = admin_client.patch(
+            f'/api/inventory/branches/{b_inactive.id}/',
+            {'is_active': True},
+            format='json',
+        )
+        self.assertEqual(reactivate.status_code, status.HTTP_200_OK)
+        self.assertTrue(reactivate.data['is_active'])

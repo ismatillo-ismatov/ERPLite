@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { CompanyProvider } from './context/CompanyContext';
 import { ToastProvider } from './context/ToastContext';
 import MainLayout from './layouts/MainLayout';
 import Login from './pages/Login';
@@ -15,6 +16,29 @@ import SalesPage from './pages/sales/SalesPage';
 import ContractsPage from './pages/contracts/ContractsPage';
 import FinancePage from './pages/finance/FinancePage';
 import ExpensesPage from './pages/expenses/ExpensesPage';
+import DashboardPage from './pages/dashboard/DashboardPage';
+import ReportsPage from './pages/reports/ReportsPage';
+import SettingsPage from './pages/settings/SettingsPage';
+
+const REPORT_TAB_PERMISSIONS = [
+  'reports.view_pnl',
+  'reports.view_debtors',
+  'reports.view_inventory',
+  'reports.view_sales_performance',
+];
+
+function DefaultHomeRedirect() {
+  const { user, hasPermission } = useAuth();
+  if (!user) {
+    return (
+      <div className="rounded-lg border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+        Yuklanmoqda...
+      </div>
+    );
+  }
+  const target = hasPermission('reports.view_dashboard') ? '/dashboard' : '/inventory';
+  return <Navigate to={target} replace />;
+}
 
 function ProtectedRoute({ children }) {
   const { isAuthenticated } = useAuth();
@@ -53,7 +77,8 @@ export default function App() {
   return (
     <ToastProvider>
       <AuthProvider>
-        <BrowserRouter>
+        <CompanyProvider>
+          <BrowserRouter>
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route
@@ -63,7 +88,23 @@ export default function App() {
                 </ProtectedRoute>
               }
             >
-              <Route path="/" element={<Navigate to="/inventory" replace />} />
+              <Route path="/" element={<DefaultHomeRedirect />} />
+              <Route
+                path="/dashboard"
+                element={
+                  <PermissionRoute permission="reports.view_dashboard">
+                    <DashboardPage />
+                  </PermissionRoute>
+                }
+              />
+              <Route
+                path="/reports"
+                element={
+                  <PermissionRoute permission={REPORT_TAB_PERMISSIONS}>
+                    <ReportsPage />
+                  </PermissionRoute>
+                }
+              />
               <Route path="/inventory" element={<InventoryPage />} />
               <Route path="/inventory/counts" element={<InventoryCountList />} />
               <Route path="/inventory/counts/:id" element={<InventoryCountDetail />} />
@@ -131,11 +172,20 @@ export default function App() {
                   </PermissionRoute>
                 }
               />
+              <Route
+                path="/settings"
+                element={
+                  <PermissionRoute permission={['settings.view', 'settings.manage']}>
+                    <SettingsPage />
+                  </PermissionRoute>
+                }
+              />
               <Route path="/coming-soon/:section" element={<ComingSoon />} />
             </Route>
-            <Route path="*" element={<Navigate to="/inventory" replace />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </BrowserRouter>
+        </CompanyProvider>
       </AuthProvider>
     </ToastProvider>
   );
