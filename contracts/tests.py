@@ -660,3 +660,102 @@ class ContractsModuleTestCase(TestCase):
         # 1 month
         single = calculate_schedule_amounts(Decimal('550000.00'), 1)
         self.assertEqual(single, [Decimal('550000.00')])
+
+    def test_9_contract_detail_returns_all_print_fields_and_customer_details(self):
+        full_customer = Customer.objects.create(
+            full_name='Bobur Mirzo',
+            phone='+998909876543',
+            extra_phone='+998901239988',
+            passport_series_number='AD7654321',
+            pinfl='31505900120034',
+            address='Toshkent sh., Yunusobod 4-mavze, 12-uy',
+            workplace='Artel MChJ',
+            created_by=self.admin_user,
+        )
+        client = self._client(self.shartnomachi_b1)
+        create_resp = client.post(
+            '/api/contracts/',
+            {
+                'warehouse': self.wh_1.id,
+                'customer': full_customer.id,
+                'tariff': self.tariff_6.id,
+                'items': [
+                    {
+                        'product': self.phone.id,
+                        'quantity': '1',
+                        'serial_ids': [self.sn_3.id],
+                    }
+                ],
+                'down_payment': '2000000.00',
+                'down_payments': [
+                    {'method': 'CASH', 'amount': '2000000.00', 'reference': 'DP-01'}
+                ],
+                'guarantor_name': 'Rustam Kafil',
+                'guarantor_phone': '+998905556677',
+            },
+            format='json',
+        )
+        self.assertEqual(create_resp.status_code, status.HTTP_201_CREATED)
+        contract_id = create_resp.data['id']
+
+        detail_resp = client.get(f'/api/contracts/{contract_id}/')
+        self.assertEqual(detail_resp.status_code, status.HTTP_200_OK)
+        data = detail_resp.data
+
+        for key in (
+            'contract_number',
+            'contract_date',
+            'status',
+            'branch_name',
+            'warehouse_name',
+            'created_by_name',
+            'customer_name',
+            'customer_phone',
+            'customer_extra_phone',
+            'customer_passport',
+            'customer_pinfl',
+            'customer_address',
+            'customer_workplace',
+            'tariff_name',
+            'months_snapshot',
+            'markup_percentage_snapshot',
+            'base_cash_amount',
+            'markup_amount',
+            'total_amount',
+            'down_payment',
+            'financed_amount',
+            'paid_amount',
+            'remaining_amount',
+            'guarantor_name',
+            'guarantor_phone',
+            'next_due_date',
+            'next_due_amount',
+            'items',
+            'schedules',
+            'payments',
+        ):
+            self.assertIn(key, data)
+
+        self.assertEqual(data['customer_passport'], 'AD7654321')
+        self.assertEqual(data['customer_pinfl'], '31505900120034')
+        self.assertEqual(
+            data['customer_address'], 'Toshkent sh., Yunusobod 4-mavze, 12-uy'
+        )
+        self.assertEqual(data['customer_workplace'], 'Artel MChJ')
+        self.assertEqual(data['customer_extra_phone'], '+998901239988')
+        self.assertEqual(data['guarantor_name'], 'Rustam Kafil')
+        self.assertEqual(data['guarantor_phone'], '+998905556677')
+        self.assertEqual(data['items'][0]['serial_numbers'], ['IMEI-900000000000003'])
+        self.assertEqual(len(data['schedules']), 6)
+        self.assertEqual(len(data['payments']), 1)
+        for p_key in (
+            'id',
+            'kind',
+            'method',
+            'amount',
+            'reference',
+            'note',
+            'created_at',
+            'created_by_name',
+        ):
+            self.assertIn(p_key, data['payments'][0])

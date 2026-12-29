@@ -1,3 +1,4 @@
+from django.db import transaction
 from django.db.models import Count
 from rest_framework import mixins, permissions, status, viewsets
 from rest_framework.decorators import action
@@ -17,6 +18,43 @@ from accounts.serializers import (
     UserSerializer,
 )
 from inventory.models import Branch
+
+
+def _company_settings_snapshot(obj: CompanySettings) -> dict:
+    return {
+        'company_name': obj.company_name,
+        'legal_name': obj.legal_name,
+        'phone': obj.phone,
+        'address': obj.address,
+        'inn': obj.inn,
+        'receipt_header': obj.receipt_header,
+        'receipt_footer': obj.receipt_footer,
+        'contract_terms': obj.contract_terms,
+    }
+
+
+def _role_snapshot(role: Role) -> dict:
+    return {
+        'name': role.name,
+        'description': role.description,
+        'permissions': list(role.permissions or []),
+        'can_view_all_branches': role.can_view_all_branches,
+        'is_admin': role.is_admin,
+    }
+
+
+def _user_snapshot(user: User) -> dict:
+    return {
+        'username': user.username,
+        'first_name': user.first_name,
+        'last_name': user.last_name,
+        'phone': user.phone,
+        'role': user.role.name if user.role_id and user.role else None,
+        'branch': user.branch.name if user.branch_id and user.branch else None,
+        'is_active': user.is_active,
+        'extra_permissions': list(user.extra_permissions or []),
+        'revoked_permissions': list(user.revoked_permissions or []),
+    }
 
 
 class CompanySettingsPermission(permissions.BasePermission):
@@ -39,19 +77,35 @@ class CompanySettingsView(APIView):
         serializer = CompanySettingsSerializer(obj)
         return Response(serializer.data)
 
-    def put(self, request):
-        obj = CompanySettings.get_solo()
-        serializer = CompanySettingsSerializer(obj, data=request.data)
-        serializer.is_valid(raise_exception=True)
-        serializer.save(updated_by=request.user)
+    def _update_settings(self, request, *, partial: bool):
+        from audit.services import get_client_ip, log_audit
+
+        with transaction.atomic():
+            obj = CompanySettings.get_solo()
+            before_data = _company_settings_snapshot(obj)
+            serializer = CompanySettingsSerializer(obj, data=request.data, partial=partial)
+            serializer.is_valid(raise_exception=True)
+            updated = serializer.save(updated_by=request.user)
+            after_data = _company_settings_snapshot(updated)
+            log_audit(
+                module='SETTINGS',
+                action='COMPANY_SETTINGS_UPDATED',
+                entity_type='CompanySettings',
+                entity_id=updated.pk,
+                entity_label=updated.company_name,
+                summary=f"Kompaniya sozlamalari yangilandi ({updated.company_name})",
+                actor=request.user,
+                before_data=before_data,
+                after_data=after_data,
+                ip_address=get_client_ip(request),
+            )
         return Response(serializer.data, status=status.HTTP_200_OK)
 
+    def put(self, request):
+        return self._update_settings(request, partial=False)
+
     def patch(self, request):
-        obj = CompanySettings.get_solo()
-        serializer = CompanySettingsSerializer(obj, data=request.data, partial=True)
-        serializer.is_valid(raise_exception=True)
-        serializer.save(updated_by=request.user)
-        return Response(serializer.data, status=status.HTTP_200_OK)
+        return self._update_settings(request, partial=True)
 
 
 class CurrentUserView(APIView):
@@ -78,6 +132,43 @@ class RoleViewSet(viewsets.ModelViewSet):
     filter_backends = [SearchFilter]
     search_fields = ['name', 'description']
 
+    def perform_create(self, serializer):
+        from audit.services import get_client_ip, log_audit
+
+        with transaction.atomic():
+            role = serializer.save()
+            log_audit(
+                module='ACCOUNTS',
+                action='ROLE_CHANGED',
+                entity_type='Role',
+                entity_id=role.id,
+                entity_label=role.name,
+                summary=f"Yangi lavozim yaratildi: {role.name}",
+                actor=self.request.user,
+                before_data=None,
+                after_data=_role_snapshot(role),
+                ip_address=get_client_ip(self.request),
+            )
+
+    def perform_update(self, serializer):
+        from audit.services import get_client_ip, log_audit
+
+        with transaction.atomic():
+            before_data = _role_snapshot(serializer.instance)
+            role = serializer.save()
+            log_audit(
+                module='ACCOUNTS',
+                action='ROLE_CHANGED',
+                entity_type='Role',
+                entity_id=role.id,
+                entity_label=role.name,
+                summary=f"Lavozim va ruxsatlar yangilandi: {role.name}",
+                actor=self.request.user,
+                before_data=before_data,
+                after_data=_role_snapshot(role),
+                ip_address=get_client_ip(self.request),
+            )
+
     def perform_destroy(self, instance):
         if instance.is_system:
             raise ValidationError({'detail': "Tizim lavozimini o‘chirib bo‘lmaydi"})
@@ -90,7 +181,25 @@ class RoleViewSet(viewsets.ModelViewSet):
                     )
                 }
             )
-        instance.delete()
+        from audit.services import get_client_ip, log_audit
+
+        with transaction.atomic():
+            role_id = instance.id
+            role_name = instance.name
+            before_data = _role_snapshot(instance)
+            instance.delete()
+            log_audit(
+                module='ACCOUNTS',
+                action='ROLE_CHANGED',
+                entity_type='Role',
+                entity_id=role_id,
+                entity_label=role_name,
+                summary=f"Lavozim o‘chirildi: {role_name}",
+                actor=self.request.user,
+                before_data=before_data,
+                after_data=None,
+                ip_address=get_client_ip(self.request),
+            )
 
 
 class UserViewSet(
@@ -124,23 +233,96 @@ class UserViewSet(
             qs = qs.filter(is_active=False)
         return qs
 
+    def perform_create(self, serializer):
+        from audit.services import get_client_ip, log_audit
+
+        with transaction.atomic():
+            user = serializer.save()
+            log_audit(
+                module='ACCOUNTS',
+                action='USER_CHANGED',
+                entity_type='User',
+                entity_id=user.id,
+                entity_label=user.username,
+                summary=f"Yangi xodim yaratildi: {user.username}",
+                actor=self.request.user,
+                branch=user.branch,
+                before_data=None,
+                after_data=_user_snapshot(user),
+                ip_address=get_client_ip(self.request),
+            )
+
+    def perform_update(self, serializer):
+        from audit.services import get_client_ip, log_audit
+
+        with transaction.atomic():
+            before_data = _user_snapshot(serializer.instance)
+            user = serializer.save()
+            log_audit(
+                module='ACCOUNTS',
+                action='USER_CHANGED',
+                entity_type='User',
+                entity_id=user.id,
+                entity_label=user.username,
+                summary=f"Xodim ma'lumotlari yangilandi: {user.username}",
+                actor=self.request.user,
+                branch=user.branch,
+                before_data=before_data,
+                after_data=_user_snapshot(user),
+                ip_address=get_client_ip(self.request),
+            )
+
     @action(detail=True, methods=['post'], url_path='toggle-active')
     def toggle_active(self, request, pk=None):
-        user = self.get_object()
-        if user.pk == request.user.pk:
-            raise ValidationError({'detail': "O‘z hisobingizni bloklay olmaysiz"})
-        user.is_active = not user.is_active
-        user.save(update_fields=['is_active'])
+        from audit.services import get_client_ip, log_audit
+
+        with transaction.atomic():
+            user = self.get_object()
+            if user.pk == request.user.pk:
+                raise ValidationError({'detail': "O‘z hisobingizni bloklay olmaysiz"})
+            before_data = {'is_active': user.is_active}
+            user.is_active = not user.is_active
+            user.save(update_fields=['is_active'])
+            state_label = "faollashtirildi" if user.is_active else "bloklandi"
+            log_audit(
+                module='ACCOUNTS',
+                action='USER_CHANGED',
+                entity_type='User',
+                entity_id=user.id,
+                entity_label=user.username,
+                summary=f"Xodim {user.username} {state_label}",
+                actor=request.user,
+                branch=user.branch,
+                before_data=before_data,
+                after_data={'is_active': user.is_active},
+                ip_address=get_client_ip(request),
+            )
         serializer = self.get_serializer(user)
         return Response(serializer.data, status=status.HTTP_200_OK)
 
     @action(detail=True, methods=['post'], url_path='reset-password')
     def reset_password(self, request, pk=None):
-        user = self.get_object()
-        serializer = ResetPasswordSerializer(data=request.data)
-        serializer.is_valid(raise_exception=True)
-        user.set_password(serializer.validated_data['new_password'])
-        user.save(update_fields=['password'])
+        from audit.services import get_client_ip, log_audit
+
+        with transaction.atomic():
+            user = self.get_object()
+            serializer = ResetPasswordSerializer(data=request.data)
+            serializer.is_valid(raise_exception=True)
+            user.set_password(serializer.validated_data['new_password'])
+            user.save(update_fields=['password'])
+            log_audit(
+                module='ACCOUNTS',
+                action='USER_CHANGED',
+                entity_type='User',
+                entity_id=user.id,
+                entity_label=user.username,
+                summary=f"Xodim {user.username} paroli tiklandi",
+                actor=request.user,
+                branch=user.branch,
+                before_data=None,
+                after_data={'password_reset': True},
+                ip_address=get_client_ip(request),
+            )
         return Response(
             {'detail': "Parol muvaffaqiyatli yangilandi"},
             status=status.HTTP_200_OK,

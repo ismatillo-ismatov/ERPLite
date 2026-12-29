@@ -147,6 +147,12 @@ def create_movement(
 
     stock, _ = Stock.objects.get_or_create(warehouse=warehouse, product=product)
     stock = Stock.objects.select_for_update().get(pk=stock.pk)
+    before_stock_qty = stock.quantity
+    before_stock_avg_cost = stock.avg_cost
+    is_manual_stock_adjustment = (
+        reason in (StockMovement.Reason.ADJUSTMENT, 'WRITE_OFF')
+        and reference_type != 'inventory_count'
+    )
 
     if not product.is_serialized:
         if serial_numbers:
@@ -225,6 +231,34 @@ def create_movement(
                 user=user,
                 markup_category_id=markup_category_id,
                 price_type_id=price_type_id,
+            )
+
+        if is_manual_stock_adjustment:
+            from audit.services import log_audit
+
+            direction_label = "Kirim (tuzatish)" if movement_type == StockMovement.MovementType.IN else "Chiqim (tuzatish)"
+            log_audit(
+                module='INVENTORY',
+                action='STOCK_ADJUSTED',
+                entity_type='StockMovement',
+                entity_id=movement.id,
+                entity_label=f'{product.name} ({warehouse.name})',
+                summary=f"Ombor qoldig‘i tuzatildi ({direction_label}): {product.name}, miqdor: {quantity} {unit.short_name}",
+                actor=user,
+                branch=warehouse.branch,
+                before_data={
+                    'quantity': before_stock_qty,
+                    'avg_cost': before_stock_avg_cost,
+                },
+                after_data={
+                    'quantity': stock.quantity,
+                    'avg_cost': stock.avg_cost,
+                    'movement_type': movement_type,
+                    'reason': reason,
+                    'delta_quantity': base_quantity,
+                    'unit': unit.short_name,
+                    'note': note,
+                },
             )
 
         return movement
@@ -369,6 +403,29 @@ def create_movement(
                 price_type_id=price_type_id,
             )
 
+        if is_manual_stock_adjustment:
+            from audit.services import log_audit
+
+            log_audit(
+                module='INVENTORY',
+                action='STOCK_ADJUSTED',
+                entity_type='StockMovement',
+                entity_id=movements[0].id if movements else '',
+                entity_label=f'{product.name} ({warehouse.name})',
+                summary=f"Seriyali qoldiq kirim (tuzatish): {product.name}, {len(cleaned_serials)} dona",
+                actor=user,
+                branch=warehouse.branch,
+                before_data={'quantity': before_stock_qty},
+                after_data={
+                    'quantity': stock.quantity,
+                    'movement_type': movement_type,
+                    'reason': reason,
+                    'delta_quantity': serial_count,
+                    'serial_numbers': cleaned_serials,
+                    'note': note,
+                },
+            )
+
         return movements
 
     # OUT for serialized products
@@ -452,6 +509,31 @@ def create_movement(
 
     stock.quantity -= serial_count
     stock.save(update_fields=['quantity'])
+
+    if is_manual_stock_adjustment:
+        from audit.services import log_audit
+
+        log_audit(
+            module='INVENTORY',
+            action='STOCK_ADJUSTED',
+            entity_type='StockMovement',
+            entity_id=movements[0].id if movements else '',
+            entity_label=f'{product.name} ({warehouse.name})',
+            summary=f"Seriyali qoldiq chiqim (tuzatish): {product.name}, {len(cleaned_serials)} dona",
+            actor=user,
+            branch=warehouse.branch,
+            before_data={'quantity': before_stock_qty},
+            after_data={
+                'quantity': stock.quantity,
+                'movement_type': movement_type,
+                'reason': reason,
+                'delta_quantity': serial_count,
+                'serial_numbers': cleaned_serials,
+                'serial_out_status': new_status,
+                'note': note,
+            },
+        )
+
     return movements
 
 
@@ -835,6 +917,34 @@ def complete_inventory_count(*, inventory_count, user):
     inventory_count.completed_at = timezone.now()
     inventory_count.completed_by = user
     inventory_count.save(update_fields=['status', 'completed_at', 'completed_by'])
+
+    from audit.services import log_audit
+
+    adjusted_items_count = sum(
+        1 for it in items if it.difference is not None and it.difference != Decimal('0')
+    )
+    log_audit(
+        module='INVENTORY',
+        action='INVENTORY_COUNT_APPLIED',
+        entity_type='InventoryCount',
+        entity_id=inventory_count.id,
+        entity_label=f'Sanoq #{inventory_count.id} ({inventory_count.warehouse.name})',
+        summary=(
+            f"Ombor sanog‘i #{inventory_count.id} ({inventory_count.warehouse.name}) "
+            f"tasdiqlandi ({len(items)} ta mahsulot, {adjusted_items_count} ta farq)"
+        ),
+        actor=user,
+        branch=inventory_count.warehouse.branch,
+        before_data={'status': InventoryCount.Status.IN_PROGRESS},
+        after_data={
+            'status': inventory_count.status,
+            'warehouse': inventory_count.warehouse.name,
+            'items_count': len(items),
+            'adjusted_items_count': adjusted_items_count,
+            'note': inventory_count.note,
+        },
+    )
+
     return inventory_count
 
 

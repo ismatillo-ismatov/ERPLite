@@ -105,7 +105,12 @@ export const ACTIVE_MENU_ITEMS = [
     path: '/settings',
     icon: Settings,
     exact: true,
-    permission: ['settings.view', 'settings.manage'],
+    permission: [
+      'settings.view',
+      'settings.manage',
+      'audit.view',
+      'audit.manage_backups',
+    ],
   },
 ];
 

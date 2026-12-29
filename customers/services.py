@@ -30,6 +30,10 @@ def validate_customer_for_credit(customer):
 def toggle_customer_blacklist(*, customer: Customer, is_blacklisted: bool, reason: str = '', user):
     locked_customer = Customer.objects.select_for_update().get(pk=customer.pk)
     cleaned_reason = (reason or '').strip()
+    before_data = {
+        'is_blacklisted': locked_customer.is_blacklisted,
+        'blacklist_reason': locked_customer.blacklist_reason,
+    }
 
     if is_blacklisted:
         if not cleaned_reason:
@@ -55,4 +59,27 @@ def toggle_customer_blacklist(*, customer: Customer, is_blacklisted: bool, reaso
             'updated_at',
         ]
     )
+
+    from audit.services import log_audit
+
+    action_text = (
+        f"qora ro‘yxatga kiritildi ({cleaned_reason})"
+        if locked_customer.is_blacklisted
+        else "qora ro‘yxatdan chiqarildi"
+    )
+    log_audit(
+        module='CUSTOMERS',
+        action='CUSTOMER_BLACKLIST_TOGGLED',
+        entity_type='Customer',
+        entity_id=locked_customer.id,
+        entity_label=locked_customer.full_name,
+        summary=f"Mijoz {locked_customer.full_name} {action_text}",
+        actor=user,
+        before_data=before_data,
+        after_data={
+            'is_blacklisted': locked_customer.is_blacklisted,
+            'blacklist_reason': locked_customer.blacklist_reason,
+        },
+    )
+
     return locked_customer

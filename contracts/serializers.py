@@ -119,6 +119,7 @@ class ContractItemSerializer(serializers.ModelSerializer):
     unit_name = serializers.CharField(source='unit.name', read_only=True)
     unit_short_name = serializers.CharField(source='unit.short_name', read_only=True)
     item_serials = ContractItemSerialSerializer(many=True, read_only=True)
+    serial_numbers = serializers.SerializerMethodField()
 
     class Meta:
         model = ContractItem
@@ -136,8 +137,12 @@ class ContractItemSerializer(serializers.ModelSerializer):
             'unit_cost',
             'line_cash_total',
             'item_serials',
+            'serial_numbers',
         ]
         read_only_fields = fields
+
+    def get_serial_numbers(self, obj):
+        return [s.serial_number.serial_number for s in obj.item_serials.all()]
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
@@ -338,12 +343,28 @@ class ContractListSerializer(serializers.ModelSerializer):
 
 
 class ContractDetailSerializer(ContractListSerializer):
+    customer_extra_phone = serializers.CharField(
+        source='customer.extra_phone', read_only=True, default=''
+    )
+    customer_pinfl = serializers.CharField(
+        source='customer.pinfl', read_only=True, default=''
+    )
+    customer_address = serializers.CharField(
+        source='customer.address', read_only=True, default=''
+    )
+    customer_workplace = serializers.CharField(
+        source='customer.workplace', read_only=True, default=''
+    )
     items = ContractItemSerializer(many=True, read_only=True)
     schedules = PaymentScheduleSerializer(many=True, read_only=True)
     payments = ContractPaymentSerializer(many=True, read_only=True)
 
     class Meta(ContractListSerializer.Meta):
         fields = ContractListSerializer.Meta.fields + [
+            'customer_extra_phone',
+            'customer_pinfl',
+            'customer_address',
+            'customer_workplace',
             'items',
             'schedules',
             'payments',

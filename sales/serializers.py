@@ -55,6 +55,7 @@ class CashSaleItemSerializer(serializers.ModelSerializer):
     unit_short_name = serializers.CharField(source='unit.short_name', read_only=True)
     remaining_quantity = serializers.SerializerMethodField()
     item_serials = CashSaleItemSerialSerializer(many=True, read_only=True)
+    serial_numbers = serializers.SerializerMethodField()
 
     class Meta:
         model = CashSaleItem
@@ -74,11 +75,15 @@ class CashSaleItemSerializer(serializers.ModelSerializer):
             'unit_cost',
             'line_total',
             'item_serials',
+            'serial_numbers',
         ]
         read_only_fields = fields
 
     def get_remaining_quantity(self, obj):
         return f'{(obj.quantity - obj.returned_quantity):.3f}'
+
+    def get_serial_numbers(self, obj):
+        return [s.serial_number.serial_number for s in obj.item_serials.all()]
 
     def to_representation(self, instance):
         data = super().to_representation(instance)

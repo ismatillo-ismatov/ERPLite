@@ -227,6 +227,19 @@ PERMISSION_CATALOG = [
         'group_label': 'Xodimlar va Huquqlar',
         'label': "Lavozimlar va huquqlarni boshqarish",
     },
+    # Audit va Backup (audit)
+    {
+        'code': 'audit.view',
+        'group': 'audit',
+        'group_label': 'Audit va Backup',
+        'label': "Audit jurnalini ko‘rish",
+    },
+    {
+        'code': 'audit.manage_backups',
+        'group': 'audit',
+        'group_label': 'Audit va Backup',
+        'label': "Baza zaxira nusxasini (Backup) yaratish va yuklab olish",
+    },
 ]
 
 ALL_PERMISSION_CODES = [item['code'] for item in PERMISSION_CATALOG]
@@ -298,6 +311,7 @@ DEFAULT_ROLES = [
             'reports.view_inventory',
             'reports.view_sales_performance',
             'reports.export_excel',
+            'audit.view',
         ],
         'can_view_all_branches': True,
         'is_admin': False,

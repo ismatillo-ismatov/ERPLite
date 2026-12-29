@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
-import { AlertTriangle, CheckCircle2, RotateCcw, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Printer, RotateCcw, XCircle } from 'lucide-react';
 import Modal from '../../../components/Modal';
+import PrintPreviewModal from '../../../components/print/PrintPreviewModal';
+import { buildCashReceiptHtml } from '../../../components/print/CashReceiptTemplate';
 import { getCashSale } from '../../../api/sales';
 import { useAuth } from '../../../context/AuthContext';
+import { useCompany } from '../../../context/CompanyContext';
 import { useToast } from '../../../context/ToastContext';
 import {
   formatDateTime,
@@ -22,11 +25,13 @@ export default function SaleDetailModal({
 }) {
   const toast = useToast();
   const { hasPermission } = useAuth();
+  const { company, refreshCompany } = useCompany();
   const canApproveDiscount = hasPermission('sales.approve_discount');
   const canRefund = hasPermission('sales.refund');
 
   const [sale, setSale] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [printOpen, setPrintOpen] = useState(false);
 
   useEffect(() => {
     if (!isOpen || !saleId) return;
@@ -55,8 +60,11 @@ export default function SaleDetailModal({
     : null;
 
   const hasCostVisibility = sale && sale.total_cost !== undefined;
+  const canPrintReceipt =
+    sale && ['COMPLETED', 'PARTIALLY_RETURNED', 'RETURNED'].includes(sale.status);
 
   return (
+    <>
     <Modal
       isOpen={isOpen}
       onClose={onClose}
@@ -350,6 +358,20 @@ export default function SaleDetailModal({
                 </button>
               )}
 
+            {canPrintReceipt && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (!company) refreshCompany();
+                  setPrintOpen(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+              >
+                <Printer className="h-4 w-4" />
+                <span>Chekni chop etish</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={onClose}
@@ -361,5 +383,14 @@ export default function SaleDetailModal({
         </div>
       )}
     </Modal>
+
+    <PrintPreviewModal
+      isOpen={printOpen && Boolean(sale)}
+      onClose={() => setPrintOpen(false)}
+      title={sale ? `Kassa cheki — ${sale.sale_number}` : 'Kassa cheki'}
+      defaultPageSize="80mm"
+      renderBodyHtml={() => buildCashReceiptHtml(sale, company)}
+    />
+    </>
   );
 }

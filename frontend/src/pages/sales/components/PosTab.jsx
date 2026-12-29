@@ -6,6 +6,7 @@ import {
   Hash,
   Info,
   Plus,
+  Printer,
   Search,
   ShoppingCart,
   Trash2,
@@ -14,8 +15,12 @@ import {
 } from 'lucide-react';
 import { getCustomers } from '../../../api/customers';
 import FormattedNumberInput from '../../../components/FormattedNumberInput';
+import Modal from '../../../components/Modal';
+import PrintPreviewModal from '../../../components/print/PrintPreviewModal';
+import { buildCashReceiptHtml } from '../../../components/print/CashReceiptTemplate';
 import { createCashSale, getPosProducts } from '../../../api/sales';
 import { useAuth } from '../../../context/AuthContext';
+import { useCompany } from '../../../context/CompanyContext';
 import { useToast } from '../../../context/ToastContext';
 import { formatMoney, formatNumber, parseApiError } from '../../../utils/format';
 import CustomerFormModal from '../../customers/components/CustomerFormModal';
@@ -40,6 +45,7 @@ function createPaymentRow(method = 'CASH', amount = '') {
 export default function PosTab({ warehouses, onSaleCreated }) {
   const toast = useToast();
   const { hasPermission } = useAuth();
+  const { company, refreshCompany } = useCompany();
   const canApproveDiscount = hasPermission('sales.approve_discount');
   const canManageCustomers = hasPermission('customers.manage');
 
@@ -85,6 +91,8 @@ export default function PosTab({ warehouses, onSaleCreated }) {
     info: null,
     pendingPayload: null,
   });
+  const [completedSaleModal, setCompletedSaleModal] = useState(null);
+  const [printSale, setPrintSale] = useState(null);
 
   // Auto-select first warehouse
   useEffect(() => {
@@ -409,6 +417,9 @@ export default function PosTab({ warehouses, onSaleCreated }) {
         );
       } else {
         toast.success(`Savdo ${created.sale_number} muvaffaqiyatli yakunlandi!`);
+        if (created.status === 'COMPLETED') {
+          setCompletedSaleModal(created);
+        }
       }
       resetForm();
       loadProducts(warehouseId);
@@ -1130,6 +1141,67 @@ export default function PosTab({ warehouses, onSaleCreated }) {
             });
           }
         }}
+      />
+
+      {/* Completed sale quick print modal (only for COMPLETED sales) */}
+      <Modal
+        isOpen={Boolean(completedSaleModal)}
+        onClose={() => setCompletedSaleModal(null)}
+        title="Savdo muvaffaqiyatli yakunlandi"
+        maxWidth="max-w-md"
+      >
+        {completedSaleModal && (
+          <div className="space-y-4">
+            <div className="flex items-start gap-3 rounded-lg border border-emerald-200 bg-emerald-50 p-3.5">
+              <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600 mt-0.5" />
+              <div className="text-sm text-emerald-950">
+                <div className="font-semibold">
+                  Chek № <span className="font-mono">{completedSaleModal.sale_number}</span>
+                </div>
+                <div className="mt-1 text-xs text-emerald-800">
+                  Mijoz: <strong>{completedSaleModal.customer_name || 'Chakana mijoz'}</strong>
+                </div>
+                <div className="mt-0.5 text-xs text-emerald-800">
+                  Jami to&apos;lov:{' '}
+                  <strong className="text-sm">
+                    {formatMoney(completedSaleModal.total_amount)}
+                  </strong>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setCompletedSaleModal(null)}
+                className="rounded-md border border-slate-300 bg-white px-4 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50"
+              >
+                Yopish
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = completedSaleModal;
+                  setCompletedSaleModal(null);
+                  if (!company) refreshCompany();
+                  setPrintSale(target);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-4 py-2 text-xs font-semibold text-white hover:bg-blue-700"
+              >
+                <Printer className="h-4 w-4" />
+                <span>Chekni chop etish</span>
+              </button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <PrintPreviewModal
+        isOpen={Boolean(printSale)}
+        onClose={() => setPrintSale(null)}
+        title={printSale ? `Kassa cheki — ${printSale.sale_number}` : 'Kassa cheki'}
+        defaultPageSize="80mm"
+        renderBodyHtml={() => buildCashReceiptHtml(printSale, company)}
       />
     </form>
   );

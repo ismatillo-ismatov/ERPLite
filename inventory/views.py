@@ -86,7 +86,7 @@ class BranchViewSet(viewsets.ModelViewSet):
     )
     serializer_class = BranchSerializer
     permission_classes = [HasERPPermission]
-    read_permission = ('inventory.view', 'settings.view', 'settings.manage')
+    read_permission = ('inventory.view', 'settings.view', 'settings.manage', 'audit.view')
     write_permission = 'settings.manage'
     filter_backends = [SearchFilter]
     search_fields = ['name', 'address']

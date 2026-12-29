@@ -175,7 +175,14 @@ export default function App() {
               <Route
                 path="/settings"
                 element={
-                  <PermissionRoute permission={['settings.view', 'settings.manage']}>
+                  <PermissionRoute
+                    permission={[
+                      'settings.view',
+                      'settings.manage',
+                      'audit.view',
+                      'audit.manage_backups',
+                    ]}
+                  >
                     <SettingsPage />
                   </PermissionRoute>
                 }

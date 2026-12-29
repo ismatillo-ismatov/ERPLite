@@ -212,7 +212,7 @@ def create_manual_cash_transaction(
         else CashTransaction.SourceType.MANUAL_OUT
     )
 
-    return record_cash_transaction(
+    tx = record_cash_transaction(
         branch=resolved_branch,
         direction=direction,
         method=method,
@@ -222,6 +222,39 @@ def create_manual_cash_transaction(
         reference=reference,
         description=cleaned_description[:255],
     )
+
+    from audit.services import log_audit
+
+    before_balance = (
+        _q2(tx.balance_after - tx.amount)
+        if direction == CashTransaction.Direction.IN
+        else _q2(tx.balance_after + tx.amount)
+    )
+    dir_label = "Kirim" if direction == CashTransaction.Direction.IN else "Chiqim"
+    log_audit(
+        module='FINANCE',
+        action='MANUAL_CASH_TX',
+        entity_type='CashTransaction',
+        entity_id=tx.id,
+        entity_label=tx.transaction_number,
+        summary=(
+            f"Qo‘lda kassa {dir_label.lower()} ({tx.transaction_number}): "
+            f"{tx.amount} ({PaymentMethod(tx.method).label})"
+        ),
+        actor=user,
+        branch=resolved_branch,
+        before_data={'balance': before_balance, 'method': tx.method},
+        after_data={
+            'direction': tx.direction,
+            'method': tx.method,
+            'amount': tx.amount,
+            'balance_after': tx.balance_after,
+            'description': tx.description,
+            'reference': tx.reference,
+        },
+    )
+
+    return tx
 
 
 @transaction.atomic
@@ -353,6 +386,29 @@ def create_expense(
         description=f"Xarajat ({category_obj.name}): {cleaned_description}"[:255],
     )
 
+    from audit.services import log_audit
+
+    log_audit(
+        module='FINANCE',
+        action='EXPENSE_CREATED',
+        entity_type='Expense',
+        entity_id=expense.id,
+        entity_label=expense.expense_number,
+        summary=(
+            f"Xarajat yaratildi ({expense.expense_number}): "
+            f"{category_obj.name} — {parsed_amount}"
+        ),
+        actor=user,
+        branch=resolved_branch,
+        after_data={
+            'category': category_obj.name,
+            'method': expense.method,
+            'amount': expense.amount,
+            'expense_date': expense.expense_date,
+            'description': expense.description,
+        },
+    )
+
     return expense
 
 
@@ -395,6 +451,30 @@ def cancel_expense(*, expense: Expense, reason: str, user) -> Expense:
         expense=locked_expense,
         reference=locked_expense.expense_number,
         description=f"Xarajat bekor qilindi ({locked_expense.expense_number}): {cleaned_reason}"[:255],
+    )
+
+    from audit.services import log_audit
+
+    log_audit(
+        module='FINANCE',
+        action='EXPENSE_CANCELLED',
+        entity_type='Expense',
+        entity_id=locked_expense.id,
+        entity_label=locked_expense.expense_number,
+        summary=(
+            f"Xarajat bekor qilindi ({locked_expense.expense_number}): "
+            f"{locked_expense.amount}"
+        ),
+        actor=user,
+        branch=locked_expense.branch,
+        before_data={
+            'status': Expense.Status.ACTIVE,
+            'amount': locked_expense.amount,
+        },
+        after_data={
+            'status': locked_expense.status,
+            'cancel_reason': locked_expense.cancel_reason,
+        },
     )
 
     return locked_expense
@@ -500,6 +580,28 @@ def confirm_encashment(*, encashment: Encashment, user) -> Encashment:
     locked_enc.confirmed_at = timezone.now()
     locked_enc.save(update_fields=['status', 'confirmed_by', 'confirmed_at'])
 
+    from audit.services import log_audit
+
+    log_audit(
+        module='FINANCE',
+        action='ENCASHMENT_CONFIRMED',
+        entity_type='Encashment',
+        entity_id=locked_enc.id,
+        entity_label=locked_enc.encashment_number,
+        summary=(
+            f"Inkassatsiya tasdiqlandi ({locked_enc.encashment_number}): "
+            f"{locked_enc.amount}"
+        ),
+        actor=user,
+        branch=locked_enc.branch,
+        before_data={'status': Encashment.Status.PENDING},
+        after_data={
+            'status': locked_enc.status,
+            'method': locked_enc.method,
+            'amount': locked_enc.amount,
+        },
+    )
+
     return locked_enc
 
 
@@ -530,6 +632,27 @@ def reject_encashment(*, encashment: Encashment, reason: str, user) -> Encashmen
     locked_enc.confirmed_at = timezone.now()
     locked_enc.save(
         update_fields=['status', 'rejection_reason', 'confirmed_by', 'confirmed_at']
+    )
+
+    from audit.services import log_audit
+
+    log_audit(
+        module='FINANCE',
+        action='ENCASHMENT_REJECTED',
+        entity_type='Encashment',
+        entity_id=locked_enc.id,
+        entity_label=locked_enc.encashment_number,
+        summary=(
+            f"Inkassatsiya rad etildi ({locked_enc.encashment_number}): "
+            f"{locked_enc.rejection_reason}"
+        ),
+        actor=user,
+        branch=locked_enc.branch,
+        before_data={'status': Encashment.Status.PENDING},
+        after_data={
+            'status': locked_enc.status,
+            'rejection_reason': locked_enc.rejection_reason,
+        },
     )
 
     return locked_enc

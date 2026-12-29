@@ -506,3 +506,78 @@ class SalesModuleTestCase(TestCase):
             Stock.objects.get(warehouse=self.wh_1, product=self.phone).quantity,
             Decimal('2'),
         )
+
+    def test_cash_sale_detail_returns_all_receipt_print_fields_including_serial_numbers(self):
+        seller_client = self._client(self.seller_user)
+        create_resp = seller_client.post(
+            '/api/sales/cash-sales/',
+            {
+                'warehouse': self.wh_1.id,
+                'customer': self.customer.id,
+                'items': [
+                    {
+                        'product': self.phone.id,
+                        'quantity': '1',
+                        'serial_ids': [self.sn_1.id],
+                    },
+                    {
+                        'product': self.cable.id,
+                        'quantity': '2',
+                    },
+                ],
+                'payments': [
+                    {'method': 'CASH', 'amount': '10000000.00'},
+                    {'method': 'CARD', 'amount': '2200000.00', 'reference': 'POS-99'},
+                ],
+            },
+            format='json',
+        )
+        self.assertEqual(create_resp.status_code, status.HTTP_201_CREATED)
+        sale_id = create_resp.data['id']
+
+        detail_resp = seller_client.get(f'/api/sales/cash-sales/{sale_id}/')
+        self.assertEqual(detail_resp.status_code, status.HTTP_200_OK)
+        data = detail_resp.data
+
+        for key in (
+            'sale_number',
+            'created_at',
+            'completed_at',
+            'status',
+            'branch_name',
+            'warehouse_name',
+            'created_by_name',
+            'customer_name',
+            'customer_phone',
+            'subtotal_amount',
+            'discount_amount',
+            'total_amount',
+            'items',
+            'payments',
+        ):
+            self.assertIn(key, data)
+
+        self.assertEqual(data['customer_name'], 'Sardor Rahimov')
+        self.assertEqual(data['customer_phone'], '+998901112233')
+        self.assertEqual(data['branch_name'], 'Toshkent')
+        self.assertEqual(data['created_by_name'], 'Sotuvchi Vali')
+
+        phone_item = next(i for i in data['items'] if i['product'] == self.phone.id)
+        for item_key in (
+            'product_name',
+            'unit_short_name',
+            'quantity',
+            'unit_price',
+            'line_total',
+            'serial_numbers',
+        ):
+            self.assertIn(item_key, phone_item)
+        self.assertEqual(phone_item['serial_numbers'], ['IMEI-111111111111111'])
+
+        cable_item = next(i for i in data['items'] if i['product'] == self.cable.id)
+        self.assertEqual(cable_item['serial_numbers'], [])
+
+        self.assertEqual(len(data['payments']), 2)
+        for p_key in ('method', 'method_display', 'amount', 'reference'):
+            self.assertIn(p_key, data['payments'][0])
+        self.assertEqual(data['payments'][1]['reference'], 'POS-99')

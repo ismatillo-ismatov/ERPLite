@@ -3,15 +3,22 @@ import {
   AlertCircle,
   Ban,
   Calendar,
+  CheckCircle2,
   CreditCard,
   FileText,
   Package,
+  Printer,
   ShieldCheck,
   User,
+  X,
 } from 'lucide-react';
 import Modal from '../../../components/Modal';
+import PrintPreviewModal from '../../../components/print/PrintPreviewModal';
+import { buildContractPrintHtml } from '../../../components/print/ContractPrintTemplate';
+import { buildPaymentReceiptHtml } from '../../../components/print/PaymentReceiptTemplate';
 import { getContract } from '../../../api/contracts';
 import { useAuth } from '../../../context/AuthContext';
+import { useCompany } from '../../../context/CompanyContext';
 import { useToast } from '../../../context/ToastContext';
 import {
   formatDate,
@@ -37,6 +44,7 @@ export default function ContractDetailModal({
 }) {
   const toast = useToast();
   const { hasPermission } = useAuth();
+  const { company, refreshCompany } = useCompany();
   const canAcceptPayment = hasPermission('contracts.accept_payment');
   const canCancel = hasPermission('contracts.cancel');
 
@@ -44,6 +52,9 @@ export default function ContractDetailModal({
   const [loading, setLoading] = useState(false);
   const [payModalOpen, setPayModalOpen] = useState(false);
   const [cancelModalOpen, setCancelModalOpen] = useState(false);
+  const [recentPayments, setRecentPayments] = useState(null);
+  const [printContractOpen, setPrintContractOpen] = useState(false);
+  const [printReceiptPayments, setPrintReceiptPayments] = useState(null);
 
   const loadDetail = useCallback(async () => {
     if (!contractId) return;
@@ -61,14 +72,31 @@ export default function ContractDetailModal({
   useEffect(() => {
     if (!isOpen || !contractId) {
       setContract(null);
+      setRecentPayments(null);
+      setPrintContractOpen(false);
+      setPrintReceiptPayments(null);
       return;
     }
+    setRecentPayments(null);
     loadDetail();
   }, [isOpen, contractId, loadDetail]);
 
-  const handleActionSuccess = (updated) => {
+  const handleActionSuccess = (updated, addedPayments = null) => {
     setContract(updated);
+    if (Array.isArray(addedPayments) && addedPayments.length > 0) {
+      setRecentPayments(addedPayments);
+    }
     onContractUpdated?.(updated);
+  };
+
+  const openContractPrint = () => {
+    if (!company) refreshCompany();
+    setPrintContractOpen(true);
+  };
+
+  const openReceiptPrint = (paymentOrList) => {
+    if (!company) refreshCompany();
+    setPrintReceiptPayments(paymentOrList);
   };
 
   const statusMeta = contract
@@ -126,31 +154,68 @@ export default function ContractDetailModal({
                 </span>
               </div>
 
-              {contract.status === 'ACTIVE' && (
-                <div className="flex flex-wrap items-center gap-2">
-                  {canAcceptPayment && (
-                    <button
-                      type="button"
-                      onClick={() => setPayModalOpen(true)}
-                      className="inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
-                    >
-                      <CreditCard className="h-3.5 w-3.5" />
-                      <span>To&apos;lov qabul qilish</span>
-                    </button>
-                  )}
-                  {canCancel && (
-                    <button
-                      type="button"
-                      onClick={() => setCancelModalOpen(true)}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
-                    >
-                      <Ban className="h-3.5 w-3.5" />
-                      <span>Bekor qilish</span>
-                    </button>
-                  )}
-                </div>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={openContractPrint}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-blue-300 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-700 hover:bg-blue-100"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  <span>Shartnoma (A4)</span>
+                </button>
+                {contract.status === 'ACTIVE' && canAcceptPayment && (
+                  <button
+                    type="button"
+                    onClick={() => setPayModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                  >
+                    <CreditCard className="h-3.5 w-3.5" />
+                    <span>To&apos;lov qabul qilish</span>
+                  </button>
+                )}
+                {contract.status === 'ACTIVE' && canCancel && (
+                  <button
+                    type="button"
+                    onClick={() => setCancelModalOpen(true)}
+                    className="inline-flex items-center gap-1.5 rounded-md border border-red-300 bg-white px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
+                  >
+                    <Ban className="h-3.5 w-3.5" />
+                    <span>Bekor qilish</span>
+                  </button>
+                )}
+              </div>
             </div>
+
+            {/* Quick print receipt banner right after accepting payment */}
+            {recentPayments && recentPayments.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-md border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-950">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                  <span>
+                    <strong>To&apos;lov qabul qilindi!</strong> Mijozga kvitansiya chop etishingiz
+                    mumkin.
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => openReceiptPrint(recentPayments)}
+                    className="inline-flex items-center gap-1.5 rounded-md bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                    <span>Kvitansiya chop etish</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRecentPayments(null)}
+                    className="rounded p-1 text-emerald-700 hover:bg-emerald-100"
+                    aria-label="Yopish"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Overdue notice (explicitly noting zero penalty) */}
             {contract.status === 'ACTIVE' && contract.is_overdue && (
@@ -443,6 +508,7 @@ export default function ContractDetailModal({
                         <th className="px-3 py-2 text-right">Summa</th>
                         <th className="px-3 py-2">Taqsimot / Izoh</th>
                         <th className="px-3 py-2">Qabul qildi</th>
+                        <th className="px-3 py-2 text-right">Kvitansiya</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 bg-white">
@@ -497,6 +563,17 @@ export default function ContractDetailModal({
                             <td className="px-3 py-2 text-slate-600 whitespace-nowrap">
                               {p.created_by_name || '—'}
                             </td>
+                            <td className="px-3 py-2 text-right whitespace-nowrap">
+                              <button
+                                type="button"
+                                onClick={() => openReceiptPrint(p)}
+                                className="inline-flex items-center gap-1 rounded border border-slate-300 bg-white px-2 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                                title="To'lov kvitansiyasini chop etish"
+                              >
+                                <Printer className="h-3 w-3" />
+                                <span>Kvitansiya</span>
+                              </button>
+                            </td>
                           </tr>
                         );
                       })}
@@ -521,6 +598,38 @@ export default function ContractDetailModal({
         onClose={() => setCancelModalOpen(false)}
         contract={contract}
         onSuccess={handleActionSuccess}
+      />
+
+      <PrintPreviewModal
+        isOpen={printContractOpen && Boolean(contract)}
+        onClose={() => setPrintContractOpen(false)}
+        title={
+          contract
+            ? `Nasiya shartnomasi — ${contract.contract_number}`
+            : 'Nasiya shartnomasi'
+        }
+        defaultPageSize="A4"
+        allowDuplicate={true}
+        renderBodyHtml={({ copyNumber, totalCopies }) =>
+          buildContractPrintHtml(contract, company, {
+            copyNumber,
+            totalCopies,
+          })
+        }
+      />
+
+      <PrintPreviewModal
+        isOpen={Boolean(printReceiptPayments) && Boolean(contract)}
+        onClose={() => setPrintReceiptPayments(null)}
+        title={
+          contract
+            ? `To‘lov kvitansiyasi — ${contract.contract_number}`
+            : 'To‘lov kvitansiyasi'
+        }
+        defaultPageSize="80mm"
+        renderBodyHtml={() =>
+          buildPaymentReceiptHtml(contract, printReceiptPayments, company)
+        }
       />
     </>
   );

@@ -265,12 +265,22 @@ def set_product_price(
             )
 
     now = timezone.now()
+    before_data = None
     if existing is not None:
+        before_data = {
+            'price': existing.price,
+            'cost_snapshot': existing.cost_snapshot,
+            'markup_category': (
+                existing.markup_category.name if existing.markup_category_id else None
+            ),
+            'markup_percentage': existing.markup_percentage_snapshot,
+            'is_below_cost': existing.is_below_cost,
+        }
         existing.is_active = False
         existing.valid_to = now
         existing.save(update_fields=['is_active', 'valid_to'])
 
-    return ProductPrice.objects.create(
+    new_price = ProductPrice.objects.create(
         product=product,
         price_type=price_type,
         price=price,
@@ -286,6 +296,30 @@ def set_product_price(
         created_by=user,
         note=(note or '').strip(),
     )
+
+    from audit.services import log_audit
+
+    old_price_text = f"{existing.price} -> " if existing is not None else ""
+    log_audit(
+        module='PRICING',
+        action='PRICE_SET',
+        entity_type='ProductPrice',
+        entity_id=new_price.id,
+        entity_label=f'{product.name} ({price_type.name})',
+        summary=f"{product.name} ({price_type.name}) narxi belgilandi: {old_price_text}{new_price.price}",
+        actor=user,
+        before_data=before_data,
+        after_data={
+            'price': new_price.price,
+            'cost_snapshot': new_price.cost_snapshot,
+            'markup_category': markup_category.name if markup_category is not None else None,
+            'markup_percentage': new_price.markup_percentage_snapshot,
+            'is_below_cost': new_price.is_below_cost,
+            'note': new_price.note,
+        },
+    )
+
+    return new_price
 
 
 @transaction.atomic
@@ -313,6 +347,12 @@ def update_markup_category_and_recalculate(
         )
 
     old_percentage = locked_category.percentage
+    before_data = {
+        'name': locked_category.name,
+        'percentage': old_percentage,
+        'description': locked_category.description,
+        'is_active': locked_category.is_active,
+    }
 
     if name is not None:
         cleaned_name = str(name).strip()
@@ -381,5 +421,29 @@ def update_markup_category_and_recalculate(
                     note=note_text[:255],
                 )
                 recalculated_count += 1
+
+    from audit.services import log_audit
+
+    log_audit(
+        module='PRICING',
+        action='MARKUP_RECALCULATED',
+        entity_type='MarkupCategory',
+        entity_id=locked_category.id,
+        entity_label=locked_category.name,
+        summary=(
+            f"Ustama toifasi ({locked_category.name}): "
+            f"{old_percentage}% -> {percentage}% "
+            f"({recalculated_count} ta narx qayta hisoblandi)"
+        ),
+        actor=user,
+        before_data=before_data,
+        after_data={
+            'name': locked_category.name,
+            'percentage': locked_category.percentage,
+            'description': locked_category.description,
+            'is_active': locked_category.is_active,
+            'recalculated_count': recalculated_count,
+        },
+    )
 
     return recalculated_count

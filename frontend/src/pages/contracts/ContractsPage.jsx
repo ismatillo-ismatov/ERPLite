@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
-import { FilePlus2, FileText, Percent } from 'lucide-react';
+import { CheckCircle2, FilePlus2, FileText, Percent, Printer, X } from 'lucide-react';
 import {
+  getContract,
   getContractsSummary,
   getContractWarehouses,
   getInstallmentTariffs,
 } from '../../api/contracts';
+import PrintPreviewModal from '../../components/print/PrintPreviewModal';
+import { buildContractPrintHtml } from '../../components/print/ContractPrintTemplate';
 import { useAuth } from '../../context/AuthContext';
+import { useCompany } from '../../context/CompanyContext';
 import { useToast } from '../../context/ToastContext';
-import { parseApiError } from '../../utils/format';
+import { formatMoney, parseApiError } from '../../utils/format';
 import ContractsListTab from './components/ContractsListTab';
 import NewContractTab from './components/NewContractTab';
 import TariffsTab from './components/TariffsTab';
@@ -15,6 +19,7 @@ import TariffsTab from './components/TariffsTab';
 export default function ContractsPage() {
   const toast = useToast();
   const { hasPermission } = useAuth();
+  const { company, refreshCompany } = useCompany();
   const canView = hasPermission('contracts.view');
   const canManage = hasPermission('contracts.manage');
   const canManageTariffs = hasPermission('contracts.manage_tariffs');
@@ -25,6 +30,9 @@ export default function ContractsPage() {
   const [tariffs, setTariffs] = useState([]);
   const [tariffsLoading, setTariffsLoading] = useState(false);
   const [listRefreshKey, setListRefreshKey] = useState(0);
+  const [recentContract, setRecentContract] = useState(null);
+  const [printContractData, setPrintContractData] = useState(null);
+  const [loadingPrintContract, setLoadingPrintContract] = useState(false);
 
   const loadSummary = useCallback(async () => {
     if (!canView) return;
@@ -63,10 +71,29 @@ export default function ContractsPage() {
     loadTariffs();
   }, [loadSummary, loadWarehouses, loadTariffs]);
 
-  const handleContractCreated = () => {
+  const handleContractCreated = (created) => {
     loadSummary();
     setListRefreshKey((k) => k + 1);
+    if (created) {
+      setRecentContract(created);
+    }
     setActiveTab('list');
+  };
+
+  const handleQuickPrintContract = async (contractSummary) => {
+    if (!contractSummary?.id) return;
+    setLoadingPrintContract(true);
+    try {
+      const [detail] = await Promise.all([
+        getContract(contractSummary.id),
+        company ? Promise.resolve(company) : refreshCompany(),
+      ]);
+      setPrintContractData(detail);
+    } catch (err) {
+      toast.error(parseApiError(err, 'Shartnoma tafsilotlarini yuklashda xatolik'));
+    } finally {
+      setLoadingPrintContract(false);
+    }
   };
 
   return (
@@ -126,6 +153,48 @@ export default function ContractsPage() {
         </nav>
       </div>
 
+      {/* Quick print banner right after creating a new contract */}
+      {recentContract && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-950">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-600" />
+            <div className="min-w-0">
+              <div className="font-semibold">
+                Shartnoma{' '}
+                <span className="font-mono">{recentContract.contract_number}</span>{' '}
+                muvaffaqiyatli yaratildi!
+              </div>
+              <div className="text-xs text-emerald-800">
+                Mijoz: <strong>{recentContract.customer_name}</strong> · Jami:{' '}
+                <strong>{formatMoney(recentContract.total_amount)}</strong>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={loadingPrintContract}
+              onClick={() => handleQuickPrintContract(recentContract)}
+              className="inline-flex items-center gap-1.5 rounded-md bg-blue-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              <span>
+                {loadingPrintContract ? 'Yuklanmoqda...' : 'Shartnomani chop etish (A4)'}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setRecentContract(null)}
+              className="rounded p-1 text-emerald-700 hover:bg-emerald-100"
+              aria-label="Yopish"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Tab Content */}
       {activeTab === 'list' && canView && (
         <ContractsListTab
@@ -150,6 +219,24 @@ export default function ContractsPage() {
           onRefresh={loadTariffs}
         />
       )}
+
+      <PrintPreviewModal
+        isOpen={Boolean(printContractData)}
+        onClose={() => setPrintContractData(null)}
+        title={
+          printContractData
+            ? `Nasiya shartnomasi — ${printContractData.contract_number}`
+            : 'Nasiya shartnomasi'
+        }
+        defaultPageSize="A4"
+        allowDuplicate={true}
+        renderBodyHtml={({ copyNumber, totalCopies }) =>
+          buildContractPrintHtml(printContractData, company, {
+            copyNumber,
+            totalCopies,
+          })
+        }
+      />
     </div>
   );
 }

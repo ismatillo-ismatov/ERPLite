@@ -91,17 +91,25 @@ export default function AcceptPaymentModal({ isOpen, onClose, contract, onSucces
     }
 
     setSubmitting(true);
+    const prevPaymentIds = new Set((contract.payments || []).map((p) => p.id));
     try {
       const updated = await acceptContractPayment(contract.id, {
         payments: validRows,
         note: note.trim(),
       });
+      const addedPayments = (updated.payments || []).filter(
+        (p) => !prevPaymentIds.has(p.id)
+      );
+      const receiptPayments =
+        addedPayments.length > 0
+          ? addedPayments
+          : (updated.payments || []).slice(-validRows.length);
       toast.success(
         updated.status === 'COMPLETED'
           ? `Shartnoma ${updated.contract_number} to'liq yopildi!`
           : `To'lov muvaffaqiyatli qabul qilindi`
       );
-      onSuccess?.(updated);
+      onSuccess?.(updated, receiptPayments);
       onClose?.();
     } catch (err) {
       toast.error(parseApiError(err, "To'lovni qabul qilishda xatolik"));

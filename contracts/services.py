@@ -670,6 +670,31 @@ def create_contract(
         ]
     )
 
+    from audit.services import log_audit
+
+    log_audit(
+        module='CONTRACTS',
+        action='CONTRACT_CREATED',
+        entity_type='Contract',
+        entity_id=contract.id,
+        entity_label=contract.contract_number,
+        summary=(
+            f"Shartnoma {contract.contract_number} tuzildi "
+            f"({customer.full_name}, jami: {total_amount})"
+        ),
+        actor=user,
+        branch=contract.branch,
+        after_data={
+            'customer': customer.full_name,
+            'tariff': tariff.name,
+            'months': tariff.months,
+            'base_cash_amount': base_cash_amount,
+            'total_amount': total_amount,
+            'down_payment': down_payment,
+            'financed_amount': financed_amount,
+        },
+    )
+
     return contract
 
 
@@ -965,6 +990,7 @@ def cancel_contract(
         )
 
     # 5. Shartnomani CANCELLED holatiga o‘tkazish
+    old_status = locked_contract.status
     locked_contract.status = Contract.Status.CANCELLED
     locked_contract.cancelled_by = user
     locked_contract.cancelled_at = timezone.now()
@@ -972,4 +998,32 @@ def cancel_contract(
     locked_contract.save(
         update_fields=['status', 'cancelled_by', 'cancelled_at', 'cancel_reason']
     )
+
+    from audit.services import log_audit
+
+    log_audit(
+        module='CONTRACTS',
+        action='CONTRACT_CANCELLED',
+        entity_type='Contract',
+        entity_id=locked_contract.id,
+        entity_label=locked_contract.contract_number,
+        summary=(
+            f"Shartnoma {locked_contract.contract_number} bekor qilindi "
+            f"(qaytarildi: {final_refund})"
+        ),
+        actor=user,
+        branch=locked_contract.branch,
+        before_data={
+            'status': old_status,
+            'paid_amount': locked_contract.paid_amount,
+            'remaining_amount': locked_contract.remaining_amount,
+        },
+        after_data={
+            'status': locked_contract.status,
+            'refund_amount': final_refund,
+            'refund_method': refund_method,
+            'cancel_reason': locked_contract.cancel_reason,
+        },
+    )
+
     return locked_contract

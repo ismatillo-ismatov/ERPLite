@@ -12,10 +12,14 @@ services:
     container_name: erplite
     env_file:
       - .env
+    environment:
+      - BACKUP_DIR=/app/backups
+      - BACKUP_RETENTION_DAYS=30
     ports:
       - "8000:8000"
     volumes:
       - .:/app
+      - ./backups:/app/backups
     depends_on:
       - db
 

@@ -655,6 +655,33 @@ def approve_cash_sale_discount(*, sale: CashSale, user, allow_below_cost: bool =
                 description=f"Naqd savdo {locked_sale.sale_number}",
             )
 
+    from audit.services import log_audit
+
+    log_audit(
+        module='SALES',
+        action='DISCOUNT_APPROVED',
+        entity_type='CashSale',
+        entity_id=locked_sale.id,
+        entity_label=locked_sale.sale_number,
+        summary=(
+            f"Naqd savdo {locked_sale.sale_number} chegirmasi "
+            f"({locked_sale.discount_amount}) tasdiqlandi"
+        ),
+        actor=user,
+        branch=locked_sale.branch,
+        before_data={
+            'status': CashSale.Status.PENDING_DISCOUNT,
+            'discount_amount': locked_sale.discount_amount,
+            'total_amount': locked_sale.total_amount,
+        },
+        after_data={
+            'status': locked_sale.status,
+            'discount_amount': locked_sale.discount_amount,
+            'total_amount': locked_sale.total_amount,
+            'is_below_cost': locked_sale.is_below_cost,
+        },
+    )
+
     return locked_sale
 
 
@@ -687,6 +714,31 @@ def reject_cash_sale_discount(*, sale: CashSale, user, reason: str) -> CashSale:
             'discount_approved_at',
         ]
     )
+
+    from audit.services import log_audit
+
+    log_audit(
+        module='SALES',
+        action='DISCOUNT_REJECTED',
+        entity_type='CashSale',
+        entity_id=locked_sale.id,
+        entity_label=locked_sale.sale_number,
+        summary=(
+            f"Naqd savdo {locked_sale.sale_number} chegirmasi rad etildi: "
+            f"{locked_sale.rejection_reason}"
+        ),
+        actor=user,
+        branch=locked_sale.branch,
+        before_data={
+            'status': CashSale.Status.PENDING_DISCOUNT,
+            'discount_amount': locked_sale.discount_amount,
+        },
+        after_data={
+            'status': locked_sale.status,
+            'rejection_reason': locked_sale.rejection_reason,
+        },
+    )
+
     return locked_sale
 
 
@@ -902,6 +954,7 @@ def return_cash_sale(
             note=f"Vozvrat {locked_sale.sale_number}: {cleaned_reason}"[:255],
         )
 
+    old_status = locked_sale.status
     locked_sale.status = (
         CashSale.Status.RETURNED
         if will_be_fully_returned
@@ -924,5 +977,29 @@ def return_cash_sale(
             user=user,
             description=f"Vozvrat {locked_sale.sale_number}: {cleaned_reason}"[:255],
         )
+
+    from audit.services import log_audit
+
+    log_audit(
+        module='SALES',
+        action='SALE_RETURNED',
+        entity_type='CashSale',
+        entity_id=locked_sale.id,
+        entity_label=locked_sale.sale_number,
+        summary=(
+            f"Naqd savdo {locked_sale.sale_number} bo‘yicha vozvrat "
+            f"(qaytarilgan summa: {refund_amount})"
+        ),
+        actor=user,
+        branch=locked_sale.branch,
+        before_data={'status': old_status},
+        after_data={
+            'status': locked_sale.status,
+            'return_id': sale_return.id,
+            'refund_amount': refund_amount,
+            'refund_method': refund_method,
+            'reason': cleaned_reason[:255],
+        },
+    )
 
     return sale_return
